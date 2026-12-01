@@ -26,6 +26,9 @@ abstract final class DeviceStateKeys {
   /// `core/sync/background_sync.dart`). Not synced. The app shows it so a silent job can be checked.
   static const lastBackgroundSync = 'last_background_sync';
 
+  /// This device's daily alert: `on|HH:MM` or `off|HH:MM` (see `core/reminders/daily_alert.dart`). Not synced.
+  static const dailyAlert = 'daily_alert';
+
   /// The theme picked on this device: `system`, `light` or `dark` (see `core/theme/theme_choice.dart`). Not synced.
   static const themeChoice = 'theme_choice';
 

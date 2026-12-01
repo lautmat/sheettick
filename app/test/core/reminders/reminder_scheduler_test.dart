@@ -37,6 +37,7 @@ class FakeAlarms implements AlarmPort {
     required String body,
     required String payload,
     required bool exact,
+    required bool taskActions,
   }) async {
     if (failNext) {
       failNext = false;
@@ -44,10 +45,12 @@ class FakeAlarms implements AlarmPort {
     }
     pending[id] = at;
     scheduled.add(id);
+    actions[id] = taskActions;
     lastExact = exact;
   }
 
   bool? lastExact;
+  final actions = <int, bool>{};
 
   @override
   Future<void> cancel(int id) async {

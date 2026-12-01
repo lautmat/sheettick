@@ -44,8 +44,8 @@ countdowns, focus sessions or connected calendars.
 | Duration and time range | Planned | #78 |
 | Reminders (several, relative, custom) | Done | #27, #97 |
 | Snooze | Done | #28 |
-| Complete or postpone **from the notification** | Partly | #113. Done and Snooze buttons; no Tomorrow button yet. See recommendation 7 |
-| Daily summary / alert | Planned | #67 |
+| Complete or postpone **from the notification** | Built, **unchecked on devices** | #113. Done, Tomorrow and Snooze buttons |
+| Daily summary / alert | Built, **unchecked on devices** | #67 |
 | Persistent and full-screen reminders | Planned | P3; one open task in 87 has a reminder |
 | Location reminders | Later | |
 | Repeat: RRULE, custom, from due or from completion | Done | #29, #61 |

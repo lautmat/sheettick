@@ -80,4 +80,68 @@ void main() {
     expect(await press(kDoneActionId, payloadFor('no-such-task')), isNull);
     expect((await all()).single.status, TaskStatus.open.value);
   });
+
+  group('Tomorrow', () {
+    Future<String?> tomorrow(String? payload) => actFromNotification(
+      actionId: kTomorrowActionId,
+      payload: payload,
+      db: db,
+      writer: writer,
+      now: now,
+      zone: paris,
+    );
+
+    test('moves a task due today to tomorrow, leaving it open with its reminders', () async {
+      final id = await add({'reminders': 'TRIGGER:PT9H'});
+      expect(await tomorrow(payloadFor(id)), id);
+      final task = (await all()).single;
+      expect(task.dueAt, '2026-11-08');
+      expect(task.status, TaskStatus.open.value);
+      expect(task.reminders, 'TRIGGER:PT9H');
+      expect(task.version, 2);
+      expect(task.device, 'and-test');
+    });
+
+    test('moves an overdue task, keeping its time of day', () async {
+      final id = await add({'due_at': '2026-11-05T15:30:00+01:00', 'all_day': false, 'tz': paris});
+      expect(await tomorrow(payloadFor(id)), id);
+      expect((await all()).single.dueAt, '2026-11-08T15:30:00+01:00');
+    });
+
+    test('never pulls a later task earlier, and writes nothing for one already due tomorrow', () async {
+      final next = await add({'due_at': '2026-11-08'});
+      final later = await add({'due_at': '2026-11-12'});
+      expect(await tomorrow(payloadFor(next)), isNull);
+      expect(await tomorrow(payloadFor(later)), isNull);
+      expect((await all()).map((t) => t.version), [1, 1]);
+    });
+
+    test('a finished or deleted task and an unknown payload are left alone', () async {
+      final done = await add({'status': TaskStatus.completed.value});
+      final gone = await add({});
+      await writer.update('tasks', gone, {'deleted': true});
+      expect(await tomorrow(payloadFor(done)), isNull);
+      expect(await tomorrow(payloadFor(gone)), isNull);
+      expect(await tomorrow('not json'), isNull);
+      expect((await all()).map((t) => t.version), [1, 2]);
+    });
+
+    test('actFromNotification still completes on Done and a snooze does not count as a change', () async {
+      final id = await add({});
+      expect(changesTask(SnoozeAction.oneHour.id), isFalse);
+      expect(changesTask(null), isFalse);
+      expect(
+        await actFromNotification(
+          actionId: kDoneActionId,
+          payload: payloadFor(id),
+          db: db,
+          writer: writer,
+          now: now,
+          zone: paris,
+        ),
+        id,
+      );
+      expect((await all()).single.status, TaskStatus.completed.value);
+    });
+  });
 }

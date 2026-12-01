@@ -34,7 +34,7 @@ Future<void> main(List<String> args) async {
           final scheduler = PlatformReminderScheduler(
             ref.watch(appDatabaseProvider),
             onSnoozed: () => ref.read(planRevisionProvider.notifier).bump(),
-            onCompleted: () => ref.read(syncControllerProvider.notifier).requestSoon(),
+            onTaskChanged: () => ref.read(syncControllerProvider.notifier).requestSoon(),
           );
           ref.onDispose(scheduler.dispose);
           return scheduler;

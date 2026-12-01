@@ -28,6 +28,7 @@ import '../common/undo.dart';
 import '../desktop/desktop_menu.dart';
 import '../desktop/desktop_providers.dart';
 import '../lists/lists_providers.dart';
+import '../reminders/daily_alert_dialog.dart';
 import 'background_sync_status.dart';
 import 'quick_add_chips.dart';
 import '../lists/lists_sidebar.dart';
@@ -216,6 +217,11 @@ class _AccountMenu extends ConsumerWidget {
               ),
             ),
           ),
+        PopupMenuItem<void>(
+          key: const Key('dailyAlert'),
+          onTap: () => showDailyAlertDialog(context),
+          child: const Text('Daily alert…'),
+        ),
         PopupMenuItem<void>(
           key: const Key('signOut'),
           onTap: () => ref.read(authControllerProvider.notifier).signOut(),

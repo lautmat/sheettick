@@ -33,6 +33,9 @@ class PlannedReminder {
   /// Names this reminder across plans: the same task and trigger is the same reminder even when its time moved.
   String get key => '$taskId|${trigger.format()}';
 
+  /// Whether the notification offers Done, Tomorrow and the snooze buttons: it is about one task.
+  bool get hasTaskActions => true;
+
   /// A positive 31-bit number for the platform notification, the same on every run (FNV-1a over [key]).
   int get notificationId => notificationIdOf(key);
 

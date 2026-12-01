@@ -33,7 +33,7 @@ Apps Script watch endpoint, which writes the Sheet under the same row rules (see
 | `core/sync` | The algorithm in `sync-protocol.md`. Pure Dart, unit-tested with a fake Sheets backend. |
 | `core/parse` | Quick-add parser: dates ("fri 3pm", "tomorrow", "every 2 weeks"), `#tag`, `^list`, `!priority`. English + French. |
 | `core/recurrence` | RRULE expansion, next occurrence, repeat-from-completion. |
-| `core/reminders` | Computes reminder instants and schedules platform notifications. |
+| `core/reminders` | Computes reminder instants and the daily alert, and schedules platform notifications. |
 | `features/*` | UI per feature. |
 
 ## Google Cloud setup (one-time, by the user)
@@ -41,6 +41,19 @@ Apps Script watch endpoint, which writes the Sheet under the same row rules (see
 - OAuth consent screen: **Internal** if the account is Google Workspace, otherwise **External, In production**
   (avoids the 7-day refresh-token expiry of Testing mode). Only scope: `drive.file` (non-sensitive, no verification).
 - OAuth clients: one **Desktop** client (Windows), one **Android** client (package name + signing SHA-1).
+
+## Notifications
+Reminders and the daily alert are **one plan** (`planNotifications`), because the scheduler cancels whatever the plan
+does not hold.
+- **Daily alert**: off by default, set per device (account menu, default 08:00, stored in `device_state`). It counts the
+  tasks the Today list would show (due that day, and overdue), names the first five, and is left out on a day with none.
+  30 days are planned ahead from the tasks as they are, so Android shows it with the app closed. Every task change plans
+  them again; with the app unopened and nothing changing for 30 days, they run out. On Windows it needs the running app.
+  On a closed phone its content is only as current as the last background sync.
+- **Buttons** on a reminder: Done, Tomorrow and Snooze. Android has room for three, so it offers the 1 hour snooze only;
+  Windows offers 10 minutes and 1 hour. Tomorrow never moves a task that is already dated tomorrow or later. With the
+  app closed, Android plans the notifications again at once, then syncs when there is a network. The daily alert has no
+  buttons and its own Android channel.
 
 ## Platform notes
 - **Windows**: app keeps running in the tray so reminders fire; starts with Windows; global hotkey opens quick add.
