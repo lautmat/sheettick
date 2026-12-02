@@ -461,9 +461,18 @@ class _SmartBody extends ConsumerWidget {
                 children: [
                   if (smart == SmartList.today) _OverdueBar(tasks: [for (final t in items) if (isOverdueTask(t, now: DateTime.now(), zone: zone)) t]),
                   for (final t in items)
-                    smart == SmartList.trash
-                        ? _TrashTile(key: ValueKey(t.id), task: t)
-                        : _TaskTile(key: ValueKey(t.id), task: t, menu: false, showList: true),
+                    if (smart == SmartList.trash)
+                      _TrashTile(key: ValueKey(t.id), task: t)
+                    else if (t.status == TaskStatus.open.value)
+                      // No order to change here, but a row can be dragged to the sidebar.
+                      TaskDragShell(
+                        key: ValueKey(t.id),
+                        task: t,
+                        depth: 0,
+                        child: _TaskTile(task: t, menu: false, showList: true, shellHoldsPress: true),
+                      )
+                    else
+                      _TaskTile(key: ValueKey(t.id), task: t, menu: false, showList: true),
                 ],
               ),
         loading: () => const Center(child: CircularProgressIndicator()),
@@ -529,8 +538,9 @@ class _TrashTile extends ConsumerWidget {
 /// The rows of a list: the tasks outside any section first, then each section's heading and, unless it is
 /// folded, its tasks. A subtask is shown under its top-level task, in that task's section.
 ///
-/// Tasks can be dragged; with [manual] (the list is in its own order) one can also be dropped before another. A heading,
-/// "No section" above the first heading and the end of the list take a dropped task whatever the order.
+/// Tasks can be dragged; with [manual] (the list is in its own order) they can also be dropped before another. A heading,
+/// "No section" above the first heading and the end of the list take dropped tasks whatever the order. Grouped by due
+/// date, the Today, Tomorrow and No date groups take dropped tasks and date them.
 List<Widget> _rows(
   List<Task> items,
   List<Section> sections, {
@@ -557,17 +567,23 @@ List<Widget> _rows(
   // Pinned tasks come first whatever the sort, the sections or the grouping, and are left out of what follows.
   final pinned = [for (final b in blocks) if (showsPinned(b.first.item)) b];
   final open = [for (final b in blocks) if (!isDone(b) && !showsPinned(b.first.item)) b];
-  // A pinned task is not dragged: it has no place among the others until it is unpinned.
+  // A pinned task has no place among the others until it is unpinned, so nothing is dropped before it. It can still be
+  // dragged to a day, a section or another list.
   final head = <Widget>[
     if (pinned.isNotEmpty) _PinnedHeader(count: pinned.length),
     for (final block in pinned)
       for (final row in block)
-        _TaskTile(
+        TaskDragShell(
           key: ValueKey(row.item.id),
           task: row.item,
           depth: row.depth,
-          section: known.contains(block.first.item.sectionId) ? block.first.item.sectionId : null,
-          menu: group == TaskGroup.none,
+          child: _TaskTile(
+            task: row.item,
+            depth: row.depth,
+            section: known.contains(block.first.item.sectionId) ? block.first.item.sectionId : null,
+            menu: group == TaskGroup.none,
+            shellHoldsPress: row.depth == 0,
+          ),
         ),
   ];
   final done = [for (final b in blocks) if (isDone(b)) b];
@@ -581,13 +597,39 @@ List<Widget> _rows(
       zone: zone,
       listNames: listNames,
     );
+    // Grouped by due date, the groups that stand for one day (or for none) take dropped tasks, heading and rows alike.
+    final days = group == TaskGroup.due
+        ? const [PostponeTarget.today, PostponeTarget.tomorrow, PostponeTarget.noDate]
+        : const <PostponeTarget>[];
+    Widget onDay(String label, Key key, Widget child) {
+      final day = days.where((d) => d.label == label).firstOrNull;
+      return day == null ? KeyedSubtree(key: key, child: child) : DayDropTarget(key: key, target: day, child: child);
+    }
+
     return [
       ...head,
       for (final g in groups) ...[
-        _GroupHeader(label: g.label, count: g.rows.where((r) => r.depth == 0).length),
+        onDay(g.label, ValueKey('header/${g.label}'), _GroupHeader(label: g.label, count: g.rows.where((r) => r.depth == 0).length)),
         for (final row in g.rows)
-          _TaskTile(key: ValueKey('${g.label}/${row.item.id}'), task: row.item, depth: row.depth, menu: false),
+          onDay(
+            g.label,
+            ValueKey('${g.label}/${row.item.id}'),
+            TaskDragShell(
+              task: row.item,
+              depth: row.depth,
+              child: _TaskTile(task: row.item, depth: row.depth, menu: false, shellHoldsPress: row.depth == 0),
+            ),
+          ),
       ],
+      // A day with no tasks has no heading, so it gets a drop spot while something is dragged.
+      for (final day in days)
+        if (!groups.any((g) => g.label == day.label))
+          DropRow(
+            key: Key('dropDay-${day.name}'),
+            label: day.label,
+            accepts: (dragged) => dayAccepts(dragged, day, zone),
+            onDrop: (ref, dragged) => dropTasksOnDay(ref, dragged, day),
+          ),
       ..._completedRows(done, known: known, collapsed: completedCollapsed, menu: false),
     ];
   }
@@ -627,7 +669,7 @@ List<Widget> _rows(
         key: const Key('dropNoSection'),
         label: 'No section',
         accepts: (_) => true,
-        onDrop: (ref, dragged) => moveTaskTo(ref, dragged, listId: listId, beforeId: firstIn(null)),
+        onDrop: (ref, dragged) => dropTasks(ref, dragged, listId: listId, beforeId: firstIn(null)),
       ),
     );
   }
@@ -647,7 +689,7 @@ List<Widget> _rows(
           listId: listId,
           section: section,
           reorder: manual,
-          // A top-level row's long press belongs to the drag shell on a touch screen (it drags or it selects).
+          // A top-level row's long press belongs to the drag shell.
           child: _TaskTile(task: row.item, depth: row.depth, above: above, section: section, shellHoldsPress: row.depth == 0),
         ),
       );
@@ -661,7 +703,7 @@ List<Widget> _rows(
       label: sections.isEmpty ? 'End of the list' : 'End of ${sections.last.name}',
       accepts: (_) => true,
       onDrop: (ref, dragged) =>
-          moveTaskTo(ref, dragged, listId: listId, sectionId: sections.isEmpty ? null : sections.last.id),
+          dropTasks(ref, dragged, listId: listId, sectionId: sections.isEmpty ? null : sections.last.id),
     ),
   );
   widgets.addAll(_completedRows(done, known: known, collapsed: completedCollapsed));
@@ -743,8 +785,8 @@ class _TaskTile extends ConsumerWidget {
   /// Whether the row names the task's list: in the smart lists, which gather tasks from every list.
   final bool showList;
 
-  /// Whether a [TaskDragShell] around the row takes its long press on a touch screen. Then the shell starts the
-  /// selection (when the finger lifts without dragging), and the row must not compete for the press.
+  /// Whether a [TaskDragShell] around the row can drag it. Then a long press is not the row's own: holding and moving
+  /// drags, and holding and letting go selects (on a touch screen the shell does it, with a mouse see [MouseHold]).
   final bool shellHoldsPress;
 
   /// False in the smart lists, where a task has no section or place among its siblings to move to.
@@ -904,9 +946,11 @@ class _TaskTile extends ConsumerWidget {
         style: _done ? TextStyle(decoration: TextDecoration.lineThrough, color: muted) : null,
       ),
       subtitle: details.isEmpty ? null : details,
-      onTap: selecting ? () => selection.toggle(task.id) : () => openTask(context, ref, task),
-      // A long press picks the row. Where a drag shell holds the press on a touch screen, it does the picking.
-      onLongPress: selecting || (shellHoldsPress && isTouchPlatform(context)) ? null : () => selection.add(task.id),
+      onTap: selecting
+          ? () => selection.toggle(task.id)
+          : () => ref.read(mouseHoldProvider).take(task.id) ? selection.add(task.id) : openTask(context, ref, task),
+      // A long press picks a row that cannot be dragged. For one that can, see [shellHoldsPress].
+      onLongPress: selecting || shellHoldsPress ? null : () => selection.add(task.id),
       trailing: selecting
           ? null
           : PopupMenuButton<String>(

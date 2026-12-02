@@ -18,6 +18,35 @@ class MovePlan {
   List<RowRef> get rows => [for (final w in writes) w.row];
 }
 
+/// The top-level tasks of the list [listId] shown in the section [sectionId] (null: outside any section), in the order
+/// the list shows them: open tasks first, then by `sort_order`, then by when the task was created. A task whose
+/// `section_id` names a section that is gone counts as outside any section, as it is shown.
+Future<List<LocalRow>> tasksInPlace(LocalWriter writer, {required String listId, String? sectionId}) async {
+  final tasks = await writer.store.rowsById('tasks');
+  final liveSections = {
+    for (final s in (await writer.store.rowsById('sections')).values)
+      if (s.fields['deleted'] != true && s.fields['list_id'] == listId) s.id,
+  };
+  bool inPlace(LocalRow t) {
+    final f = t.fields;
+    if (f['deleted'] == true || f['list_id'] != listId || f['parent_id'] != null) return false;
+    final status = f['status'];
+    if (status != 0 && status != 2) return false;
+    final section = f['section_id'];
+    final shownIn = liveSections.contains(section) ? section : null;
+    return shownIn == sectionId;
+  }
+
+  double orderOf(LocalRow t) => (t.fields['sort_order'] as num?)?.toDouble() ?? 0;
+  return tasks.values.where(inPlace).toList()
+    ..sort((a, b) {
+      final byStatus = ((a.fields['status'] as num?) ?? 0).compareTo((b.fields['status'] as num?) ?? 0);
+      if (byStatus != 0) return byStatus;
+      final byOrder = orderOf(a).compareTo(orderOf(b));
+      return byOrder != 0 ? byOrder : '${a.fields['created_at']}'.compareTo('${b.fields['created_at']}');
+    });
+}
+
 /// Works out how to put the top-level task [taskId] in the list [listId], in the section [sectionId] (null: outside
 /// any section), just before the task [beforeId] (null: at the end). Reads only; [applyMove] writes it.
 ///
@@ -34,28 +63,8 @@ Future<MovePlan> planMove(
 }) async {
   final tasks = await writer.store.rowsById('tasks');
   final task = tasks[taskId] ?? (throw StateError('No tasks row $taskId'));
-  final liveSections = {
-    for (final s in (await writer.store.rowsById('sections')).values)
-      if (s.fields['deleted'] != true && s.fields['list_id'] == listId) s.id,
-  };
-  bool inPlace(LocalRow t) {
-    final f = t.fields;
-    if (f['deleted'] == true || f['list_id'] != listId || f['parent_id'] != null) return false;
-    final status = f['status'];
-    if (status != 0 && status != 2) return false;
-    final section = f['section_id'];
-    final shownIn = liveSections.contains(section) ? section : null;
-    return shownIn == sectionId;
-  }
-
   double orderOf(LocalRow t) => (t.fields['sort_order'] as num?)?.toDouble() ?? 0;
-  final siblings = tasks.values.where(inPlace).toList()
-    ..sort((a, b) {
-      final byStatus = ((a.fields['status'] as num?) ?? 0).compareTo((b.fields['status'] as num?) ?? 0);
-      if (byStatus != 0) return byStatus;
-      final byOrder = orderOf(a).compareTo(orderOf(b));
-      return byOrder != 0 ? byOrder : '${a.fields['created_at']}'.compareTo('${b.fields['created_at']}');
-    });
+  final siblings = await tasksInPlace(writer, listId: listId, sectionId: sectionId);
 
   final orders = placeBefore(
     [for (final t in siblings) (id: t.id, order: orderOf(t))],

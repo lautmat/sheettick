@@ -96,8 +96,10 @@ countdowns, focus sessions or connected calendars.
 | Drag to reorder, or into a section | Done (#36) | |
 | Drag scrolls the list at the edges | **Done (PR #109)** | It did not before; on a phone a drag could not leave the first screen |
 | Drag onto a list in the sidebar | Done on wide screens | On a phone the sidebar is a drawer: use Move |
-| Drag onto Today or Tomorrow in the sidebar | Planned | #125. One line of work on the desktop, since lists already take drops |
-| Drag in smart lists | Not applicable | They are sorted by date, so there is no manual order |
+| Drag onto Today or Tomorrow in the sidebar | Done (#125) | Sets the day and keeps the time of day |
+| Drag onto a date group | Done | Grouped by due date: Today, Tomorrow and No date. A day with no tasks gets a drop spot while dragging |
+| Drag several tasks at once | Done | Select them, then drag one of them |
+| Drag in smart lists and grouped lists | Done | No manual order to change there; rows can be dragged to the sidebar |
 | Swipe a row to complete, postpone, move or trash | **Done (#69, PR #117)** | Right completes or reopens; left offers dates, Move and Trash. Touch screens only |
 
 ## 6. Android

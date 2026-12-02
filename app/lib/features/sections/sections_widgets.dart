@@ -62,7 +62,7 @@ class SectionHeader extends ConsumerWidget {
       accepts: (_) => true,
       onDrop: (dragged) {
         final listId = section.listId;
-        if (listId != null) moveTaskTo(ref, dragged, listId: listId, sectionId: section.id, beforeId: firstTaskId);
+        if (listId != null) dropTasks(ref, dragged, listId: listId, sectionId: section.id, beforeId: firstTaskId);
       },
       child: _tile(context, ref, muted),
     );
