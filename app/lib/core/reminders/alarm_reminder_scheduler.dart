@@ -22,6 +22,7 @@ abstract class AlarmPort {
     required String body,
     required String payload,
     required bool exact,
+    required bool taskActions,
   });
 
   Future<void> cancel(int id);
@@ -75,6 +76,7 @@ class AlarmReminderScheduler implements ReminderScheduler {
         body: r.body,
         payload: ReminderPayload.of(r).encode(),
         exact: exact,
+        taskActions: r.hasTaskActions,
       );
       _set[entry.key] = r.signature;
     }

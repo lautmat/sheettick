@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'core/providers.dart';
 import 'core/sync/sync_controller.dart';
 import 'features/common/theme.dart';
 import 'features/common/undo.dart';
@@ -32,6 +33,10 @@ class _SheetTickAppState extends ConsumerState<SheetTickApp> with WidgetsBinding
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
+      // A notification button may have changed a task from another isolate, which this connection does not see. Read
+      // the tasks again, so neither the lists nor the notification plan work from old rows.
+      final db = ref.read(appDatabaseProvider);
+      db.markTablesUpdated([db.tasks]);
       ref.read(syncControllerProvider.notifier).sync();
       // A reminder may have been snoozed from its notification while the app was closed.
       ref.read(planRevisionProvider.notifier).bump();

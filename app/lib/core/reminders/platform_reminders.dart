@@ -16,10 +16,12 @@ import 'alarm_reminder_scheduler.dart';
 import 'notification_done.dart';
 import 'reminder_planner.dart';
 import 'reminder_scheduler.dart';
+import 'replan.dart';
 import 'snooze.dart';
 import 'windows_notification_setting.dart';
 
 const _androidChannelId = 'reminders';
+const _androidDailyChannelId = 'daily_alert';
 const _windowsAppId = 'com.lmathieu.sheettick';
 
 const _androidSettings = InitializationSettings(android: AndroidInitializationSettings('@mipmap/ic_launcher'));
@@ -28,15 +30,15 @@ const _androidSettings = InitializationSettings(android: AndroidInitializationSe
 /// (see [PollingReminderScheduler] for why). Set up on first use. If the platform cannot do it, reminders are simply
 /// not shown and nothing else is affected.
 ///
-/// Each notification has a Done button and snooze buttons. Pressing a snooze button records the snooze and calls
-/// [onSnoozed], so the plan is made again. Pressing Done completes the task ([completeFromNotification]) and calls
-/// [onCompleted], so the change is synced.
+/// A reminder has Done, Tomorrow and snooze buttons (the daily alert has none). Pressing a snooze button records the
+/// snooze and calls [onSnoozed], so the plan is made again. Pressing Done or Tomorrow changes the task
+/// ([actFromNotification]) and calls [onTaskChanged], so the change is synced.
 class PlatformReminderScheduler implements ReminderScheduler {
-  PlatformReminderScheduler(this._db, {this.onSnoozed, this.onCompleted});
+  PlatformReminderScheduler(this._db, {this.onSnoozed, this.onTaskChanged});
 
   final AppDatabase _db;
   final VoidCallback? onSnoozed;
-  final VoidCallback? onCompleted;
+  final VoidCallback? onTaskChanged;
   Future<ReminderScheduler>? _inner;
 
   Future<ReminderScheduler> _delegate() => _inner ??= _create();
@@ -48,7 +50,7 @@ class PlatformReminderScheduler implements ReminderScheduler {
         await plugin.initialize(
           settings: _androidSettings,
           onDidReceiveNotificationResponse: _onResponse,
-          // With the app closed, a Done or snooze button runs this in a background isolate.
+          // With the app closed, a notification button runs this in a background isolate.
           onDidReceiveBackgroundNotificationResponse: reminderBackgroundResponse,
         );
         return AlarmReminderScheduler(_PluginAlarmPort(plugin));
@@ -72,8 +74,11 @@ class PlatformReminderScheduler implements ReminderScheduler {
             notificationDetails: NotificationDetails(
               windows: WindowsNotificationDetails(
                 actions: [
-                  const WindowsAction(content: 'Done', arguments: kDoneActionId),
-                  for (final a in SnoozeAction.values) WindowsAction(content: 'Snooze ${a.label}', arguments: a.id),
+                  if (r.hasTaskActions) ...[
+                    const WindowsAction(content: 'Done', arguments: kDoneActionId),
+                    const WindowsAction(content: 'Tomorrow', arguments: kTomorrowActionId),
+                    for (final a in SnoozeAction.values) WindowsAction(content: 'Snooze ${a.label}', arguments: a.id),
+                  ],
                 ],
               ),
             ),
@@ -108,7 +113,8 @@ class PlatformReminderScheduler implements ReminderScheduler {
           onSnoozed?.call();
           return;
         }
-        final completed = await completeFromNotification(
+        if (!changesTask(response.actionId)) return;
+        final changed = await actFromNotification(
           actionId: response.actionId,
           payload: response.payload,
           db: _db,
@@ -116,7 +122,7 @@ class PlatformReminderScheduler implements ReminderScheduler {
           now: DateTime.now(),
           zone: await _deviceZone(),
         );
-        if (completed != null) onCompleted?.call();
+        if (changed != null) onTaskChanged?.call();
       } catch (e) {
         debugPrint('Could not act on the reminder: $e');
       }
@@ -152,27 +158,30 @@ class PlatformReminderScheduler implements ReminderScheduler {
 
 /// A press on a notification button on Android, with the app closed. It runs in its own isolate, so it opens the
 /// database itself. A snooze is recorded and its alarm set for the new time directly: the running app, if there is
-/// one, reads the snooze from the database the next time it plans. Done completes the task and asks the background
-/// sync to run soon, which sends the change to the Sheet and plans the reminders again (dropping the task's others).
+/// one, reads the snooze from the database the next time it plans. Done and Tomorrow change the task, ask the
+/// background sync to run soon (which sends the change to the Sheet) and plan the notifications again at once, so the
+/// task's other alarms are dropped or moved even while offline.
 @pragma('vm:entry-point')
 Future<void> reminderBackgroundResponse(NotificationResponse response) async {
   DartPluginRegistrant.ensureInitialized();
   final db = AppDatabase.open();
   try {
-    // Only Done needs the device id and zone, so a snooze press does not pay for them.
-    if (response.actionId == kDoneActionId) {
-      final completed = await completeFromNotification(
+    // Only Done and Tomorrow need the device id and zone, so a snooze press does not pay for them.
+    if (changesTask(response.actionId)) {
+      final zone = await _deviceZone();
+      final changed = await actFromNotification(
         actionId: response.actionId,
         payload: response.payload,
         db: db,
         writer: await _writerFor(db),
         now: DateTime.now(),
-        zone: await _deviceZone(),
+        zone: zone,
       );
-      if (completed != null) {
-        await requestBackgroundSyncSoon();
-        return;
-      }
+      if (changed == null) return;
+      // The sync is asked for first, so it happens even if planning fails.
+      await requestBackgroundSyncSoon();
+      await replanReminders(db: db, scheduler: PlatformReminderScheduler(db), zone: zone, now: DateTime.now());
+      return;
     }
     final done = await snoozeFromNotification(
       actionId: response.actionId,
@@ -191,6 +200,7 @@ Future<void> reminderBackgroundResponse(NotificationResponse response) async {
       body: done.reminder.body,
       payload: done.reminder.encode(),
       exact: await port.canScheduleExact(),
+      taskActions: true,
     );
   } catch (e) {
     debugPrint('Could not act on the reminder: $e');
@@ -248,6 +258,7 @@ class _PluginAlarmPort implements AlarmPort {
     required String body,
     required String payload,
     required bool exact,
+    required bool taskActions,
   }) {
     return _plugin.zonedSchedule(
       id: id,
@@ -256,17 +267,25 @@ class _PluginAlarmPort implements AlarmPort {
       payload: payload,
       scheduledDate: tzdb.TZDateTime.fromMillisecondsSinceEpoch(tzdb.UTC, at.millisecondsSinceEpoch),
       notificationDetails: NotificationDetails(
+        // The daily alert has its own channel, so it can be silenced apart from reminders.
         android: AndroidNotificationDetails(
-          _androidChannelId,
-          'Reminders',
-          channelDescription: 'Reminders for tasks with a start or due date',
+          taskActions ? _androidChannelId : _androidDailyChannelId,
+          taskActions ? 'Reminders' : 'Daily alert',
+          channelDescription:
+              taskActions ? 'Reminders for tasks with a start or due date' : 'What is due today, once a day',
           importance: Importance.high,
           priority: Priority.high,
           category: AndroidNotificationCategory.reminder,
-          // Android shows three buttons at most; a paired watch shows them too.
+          // The daily alert lists one task per line, which only the expanded style shows.
+          styleInformation: taskActions ? null : BigTextStyleInformation(body),
+          // Android shows three buttons at most; a paired watch shows them too. So only the longer snooze fits here
+          // (Windows offers both).
           actions: [
-            const AndroidNotificationAction(kDoneActionId, 'Done'),
-            for (final a in SnoozeAction.values) AndroidNotificationAction(a.id, 'Snooze ${a.label}'),
+            if (taskActions) ...[
+              const AndroidNotificationAction(kDoneActionId, 'Done'),
+              const AndroidNotificationAction(kTomorrowActionId, 'Tomorrow'),
+              AndroidNotificationAction(SnoozeAction.oneHour.id, 'Snooze ${SnoozeAction.oneHour.label}'),
+            ],
           ],
         ),
       ),
