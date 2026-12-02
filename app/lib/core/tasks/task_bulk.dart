@@ -1,5 +1,6 @@
 import '../db/database.dart';
 import '../sync/local_writer.dart';
+import '../sync/record.dart';
 import '../undo/undo.dart';
 import 'task_move.dart';
 
@@ -45,8 +46,23 @@ Future<List<String>> withSubtasks(LocalWriter writer, Iterable<String> ids) asyn
 /// where it is.
 Future<int> moveTasksToListEnd(LocalWriter writer, List<String> ids, String listId) async {
   final tasks = await writer.store.rowsById('tasks');
-  final chosen = ids.toSet();
 
+  var moved = 0;
+  for (final id in _movingOnTheirOwn(tasks, ids)) {
+    final fields = tasks[id]!.fields;
+    if (fields['list_id'] == listId && fields['parent_id'] == null) continue;
+    final plan = await planMove(writer, id, listId: listId);
+    if (plan.isEmpty) continue;
+    await applyMove(writer, plan);
+    moved++;
+  }
+  return moved;
+}
+
+/// [ids] without the ones that are gone and without the subtasks whose parent, or a parent further up, is among them:
+/// those follow it. In the order given.
+List<String> _movingOnTheirOwn(Map<String, LocalRow> tasks, List<String> ids) {
+  final chosen = ids.toSet();
   bool followsParent(String id) {
     final seen = <String>{id};
     var parent = tasks[id]?.fields['parent_id'];
@@ -57,12 +73,35 @@ Future<int> moveTasksToListEnd(LocalWriter writer, List<String> ids, String list
     return false;
   }
 
+  return [
+    for (final id in ids)
+      if (tasks[id] != null && tasks[id]!.fields['deleted'] != true && !followsParent(id)) id,
+  ];
+}
+
+/// Puts the tasks of [ids], in that order, in the list [listId], in the section [sectionId] (null: outside any section),
+/// just before the task [beforeId] (null: at the end), as dragging them there together would. Returns how many were
+/// written.
+///
+/// Subtasks follow their parent as in [moveTasksToListEnd]. When [beforeId] is one of the tasks being moved, they go
+/// before the next task that is not.
+Future<int> moveTasksBefore(
+  LocalWriter writer,
+  List<String> ids, {
+  required String listId,
+  String? sectionId,
+  String? beforeId,
+}) async {
+  final moving = _movingOnTheirOwn(await writer.store.rowsById('tasks'), ids);
+  var anchor = beforeId;
+  if (anchor != null && moving.contains(anchor)) {
+    final place = [for (final t in await tasksInPlace(writer, listId: listId, sectionId: sectionId)) t.id];
+    final at = place.indexOf(anchor);
+    anchor = at < 0 ? null : place.skip(at).where((id) => !moving.contains(id)).firstOrNull;
+  }
   var moved = 0;
-  for (final id in ids) {
-    final fields = tasks[id]?.fields;
-    if (fields == null || fields['deleted'] == true || followsParent(id)) continue;
-    if (fields['list_id'] == listId && fields['parent_id'] == null) continue;
-    final plan = await planMove(writer, id, listId: listId);
+  for (final id in moving) {
+    final plan = await planMove(writer, id, listId: listId, sectionId: sectionId, beforeId: anchor);
     if (plan.isEmpty) continue;
     await applyMove(writer, plan);
     moved++;

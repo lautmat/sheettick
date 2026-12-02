@@ -55,6 +55,8 @@ Issues exist for the items with a number. The rest are broken into issues when t
   No date, Pick a date, Move to list, Priority, Add tag and Move to Trash on all of them, with one Undo (Pick a date and
   Add tag: #110). Dragging on a touch screen now scrolls the list at its edges. Still missing: bulk pin and duplicate
   (see `docs/ticktick-gap-analysis.md`).
+- Dragging, done: onto Today or Tomorrow in the sidebar (#125) and, grouped by due date, onto the Today, Tomorrow and
+  No date groups; from smart and grouped lists to the sidebar; and several selected tasks at once.
 - Swipe actions (#69, PR #117), done: right completes or reopens a row, left offers dates, Move and Trash.
 - Everyday: daily alert (#67, built, to check on both devices), task defaults (#70), duplicate (#71, done), pin (#74, done), parent progress and collapse (#72),
   streak and history on repeating tasks (#73).
@@ -69,7 +71,7 @@ Issues exist for the items with a number. The rest are broken into issues when t
 - Research: targeted REA pass on Android settings and recurrence code (#80).
 - Gap-analysis follow-ups: quick-add chips (#111, done), task-row details (#112), notification actions (#113, built, to check on both devices), lazy rows
   (#114), Sheet compaction pulled forward (#115), screen-reader reordering (#116), sync log and crash reporter (#122),
-  French interface (#123), gesture integration test (#124), drag onto Today/Tomorrow (#125).
+  French interface (#123), gesture integration test (#124), drag onto Today/Tomorrow (#125, done).
 
 **Exit:** every weekly-used TickTick feature has an equivalent.
 

@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/db/database.dart';
 import '../../core/providers.dart';
 import '../../core/tasks/smart_lists.dart';
+import '../../core/tasks/task_postpone.dart';
 import '../../core/sync/sync_controller.dart';
 import '../common/local_edit.dart';
 import '../common/name_dialog.dart';
@@ -92,7 +93,7 @@ class _SmartTile extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    return ListTile(
+    final tile = ListTile(
       key: Key('smart-${smart.name}'),
       selected: ref.watch(selectedSmartListProvider) == smart,
       leading: Icon(_smartIcons[smart]),
@@ -102,6 +103,13 @@ class _SmartTile extends ConsumerWidget {
         Scaffold.maybeOf(context)?.closeDrawer();
       },
     );
+    // Dropping tasks on Today or Tomorrow gives them that day.
+    final day = switch (smart) {
+      SmartList.today => PostponeTarget.today,
+      SmartList.tomorrow => PostponeTarget.tomorrow,
+      _ => null,
+    };
+    return day == null ? tile : DayDropTarget(target: day, child: tile);
   }
 }
 
@@ -116,10 +124,10 @@ class _ListTile extends ConsumerWidget {
     final inSmart = ref.watch(selectedSmartListProvider) != null;
     final activeId = inSmart ? null : ref.watch(activeListProvider).value?.id;
     final scheme = Theme.of(context).colorScheme;
-    // A task dropped on a list goes to the end of it, outside any section.
+    // Tasks dropped on a list go to the end of it, outside any section.
     return TaskDropTarget(
-      accepts: (dragged) => dragged.listId != list.id && !list.archived,
-      onDrop: (dragged) => moveTaskTo(ref, dragged, listId: list.id, label: 'Moved to ${list.name}'),
+      accepts: (dragged) => !list.archived && dragged.any((t) => t.listId != list.id),
+      onDrop: (dragged) => dropTasksOnList(ref, dragged, list),
       child: _tile(context, ref, scheme, activeId),
     );
   }
