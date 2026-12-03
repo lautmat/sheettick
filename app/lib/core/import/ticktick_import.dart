@@ -135,7 +135,9 @@ String _kind(Object? k) => switch (k) { 'CHECKLIST' => 'CHECKLIST', 'NOTE' => 'N
 Map<String, Object?> _dates(Map<String, dynamic> t, List<String> warnings) {
   final start = t['startDate'] as String?;
   final due = t['dueDate'] as String?;
-  if ((start ?? '').isEmpty && (due ?? '').isEmpty) return {'all_day': false};
+  // The app has one date, the due: a task TickTick gives only a start is given that moment as its due.
+  final dueText = (due ?? '').isNotEmpty ? due : start;
+  if ((dueText ?? '').isEmpty) return {'all_day': false};
   final zoneName = t['timeZone'] as String?;
   final zone = locationOf(zoneName);
   final allDay = t['isAllDay'] == true;
@@ -155,8 +157,8 @@ Map<String, Object?> _dates(Map<String, dynamic> t, List<String> warnings) {
   }
 
   return {
-    'start_at': conv(start),
-    'due_at': conv(due),
+    'start_at': null,
+    'due_at': conv(dueText),
     'all_day': allDay,
     'tz': (allDay || floating) ? null : zone?.name,
   };

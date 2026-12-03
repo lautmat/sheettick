@@ -6,15 +6,15 @@ DateTime w(int y, int mo, int d, [int h = 0, int mi = 0]) => DateTime.utc(y, mo,
 
 void main() {
   group('writing', () {
-    test('all-day dates are YYYY-MM-DD with all_day set and no zone', () {
-      final dates = TaskDates(start: w(2026, 11, 7), due: w(2026, 11, 9), allDay: true, zone: 'Europe/Paris');
-      expect(dates.toFields(), {'start_at': '2026-11-07', 'due_at': '2026-11-09', 'all_day': true, 'tz': null});
+    test('an all-day due is YYYY-MM-DD with all_day set and no zone', () {
+      final dates = TaskDates(due: w(2026, 11, 9), allDay: true, zone: 'Europe/Paris');
+      expect(dates.toFields(), {'start_at': null, 'due_at': '2026-11-09', 'all_day': true, 'tz': null});
     });
 
-    test('an all-day task with only a due leaves the start empty, not blank text', () {
-      final fields = TaskDates(due: w(2026, 11, 9), allDay: true).toFields();
-      expect(fields['start_at'], isNull);
-      expect(fields['due_at'], '2026-11-09');
+    test('the app never writes a start: start_at is empty whatever the dates are', () {
+      expect(TaskDates(due: w(2026, 11, 9), allDay: true).toFields()['start_at'], isNull);
+      expect(TaskDates(due: w(2026, 11, 9, 9), zone: 'Europe/Paris').toFields()['start_at'], isNull);
+      expect(const TaskDates().toFields()['start_at'], isNull);
     });
 
     test('a timed value carries the offset the zone has on that day, and the zone name', () {
@@ -47,6 +47,11 @@ void main() {
     test('an unknown zone name is not written', () {
       expect(TaskDates(due: w(2026, 11, 7, 9), zone: 'Mars/Olympus').toFields()['tz'], isNull);
     });
+
+    test('isoDay writes the calendar day as YYYY-MM-DD', () {
+      expect(isoDay(w(2026, 12, 5)), '2026-12-05');
+      expect(isoDay(w(2027, 1, 9, 17, 45)), '2027-01-09');
+    });
   });
 
   group('reading', () {
@@ -54,7 +59,6 @@ void main() {
       final d = TaskDates.fromRow(dueAt: '2026-11-07', allDay: true, deviceZone: 'Asia/Tokyo');
       expect(d.due, w(2026, 11, 7));
       expect(d.allDay, isTrue);
-      expect(d.start, isNull);
     });
 
     test('a timed value is shown on the device zone: the instant is kept, the wall clock follows the device', () {
@@ -79,9 +83,8 @@ void main() {
 
     test('on the zone it was set in, a timed value reads back as set', () {
       const zone = 'Europe/Paris';
-      final set = TaskDates(start: w(2026, 7, 7, 9), due: w(2026, 7, 7, 17, 30), zone: zone);
+      final set = TaskDates(due: w(2026, 7, 7, 17, 30), zone: zone);
       final back = TaskDates.fromRow(
-        startAt: set.toFields()['start_at'] as String?,
         dueAt: set.toFields()['due_at'] as String?,
         tz: set.toFields()['tz'] as String?,
         deviceZone: zone,
@@ -89,10 +92,10 @@ void main() {
       expect(back, set);
     });
 
-    test('all-day dates round trip', () {
-      final set = TaskDates(start: w(2026, 11, 7), due: w(2026, 11, 9), allDay: true);
+    test('an all-day date round trips', () {
+      final set = TaskDates(due: w(2026, 11, 9), allDay: true);
       final f = set.toFields();
-      expect(TaskDates.fromRow(startAt: f['start_at'] as String?, dueAt: f['due_at'] as String?, allDay: true), set);
+      expect(TaskDates.fromRow(dueAt: f['due_at'] as String?, allDay: true), set);
     });
 
     test('a value with no tz is floating: the wall clock as written, whatever offset it carries', () {
@@ -141,7 +144,7 @@ void main() {
 
     test('text that is not a date reads as no date and never throws', () {
       for (final text in ['', '   ', 'tomorrow', '2026-13-01', '2026-02-30', '2026-11-07T25:00:00Z', '2026-11-07T09:00:99+00:00', '11/07/2026', '46000']) {
-        final d = TaskDates.fromRow(dueAt: text, startAt: text);
+        final d = TaskDates.fromRow(dueAt: text);
         expect(d.isEmpty, isTrue, reason: '"$text"');
       }
       expect(TaskDates.fromRow().isEmpty, isTrue);
@@ -149,24 +152,21 @@ void main() {
   });
 
   group('editing', () {
-    test('a due before the new start moves to the start, and a start after the new due moves to the due', () {
-      final base = TaskDates(start: w(2026, 11, 7), due: w(2026, 11, 9), allDay: true);
-      expect(base.withStart(w(2026, 11, 12)).due, w(2026, 11, 12));
-      expect(base.withStart(w(2026, 11, 8)).due, w(2026, 11, 9));
-      expect(base.withDue(w(2026, 11, 5)).start, w(2026, 11, 5));
-      expect(base.withDue(w(2026, 11, 20)).start, w(2026, 11, 7));
+    test('setting the due keeps the day kind and the zone', () {
+      final base = TaskDates(due: w(2026, 11, 9), allDay: true, zone: 'Europe/Paris');
+      final moved = base.withDue(w(2026, 11, 12));
+      expect(moved.due, w(2026, 11, 12));
+      expect(moved.allDay, isTrue);
+      expect(moved.zone, 'Europe/Paris');
     });
 
-    test('clearing one side leaves the other', () {
-      final base = TaskDates(start: w(2026, 11, 7), due: w(2026, 11, 9), allDay: true);
-      expect(base.withStart(null).due, w(2026, 11, 9));
-      expect(base.withDue(null).start, w(2026, 11, 7));
+    test('clearing the due leaves no date', () {
+      expect(TaskDates(due: w(2026, 11, 9), allDay: true).withDue(null).isEmpty, isTrue);
     });
 
-    test('all-day off gives each date 09:00, and on again drops the time', () {
-      final timed = TaskDates(start: w(2026, 11, 7), due: w(2026, 11, 9), allDay: true).withAllDay(false);
+    test('all-day off gives the due 09:00, and on again drops the time', () {
+      final timed = TaskDates(due: w(2026, 11, 9), allDay: true).withAllDay(false);
       expect(timed.allDay, isFalse);
-      expect(timed.start, w(2026, 11, 7, 9));
       expect(timed.due, w(2026, 11, 9, 9));
       final back = TaskDates(due: w(2026, 11, 9, 17, 45)).withAllDay(true);
       expect(back.due, w(2026, 11, 9));
@@ -178,11 +178,8 @@ void main() {
     final now = DateTime.utc(2026, 11, 7, 9, 30);
     const zone = 'Europe/Paris';
 
-    test('is the due, else the start, else nothing', () {
-      expect(TaskDates(start: w(2026, 11, 8), due: w(2026, 11, 9), allDay: true, zone: zone).headline(now)!.wall, w(2026, 11, 9));
-      final startOnly = TaskDates(start: w(2026, 11, 8), allDay: true, zone: zone).headline(now)!;
-      expect(startOnly.wall, w(2026, 11, 8));
-      expect(startOnly.isDue, isFalse);
+    test('is the due, and there is none without one', () {
+      expect(TaskDates(due: w(2026, 11, 9), allDay: true, zone: zone).headline(now)!.wall, w(2026, 11, 9));
       expect(const TaskDates().headline(now), isNull);
     });
 
@@ -207,10 +204,6 @@ void main() {
     test('a timed due is overdue once its time has passed', () {
       expect(TaskDates(due: w(2026, 11, 7, 10, 29), zone: zone).headline(now)!.overdue, isTrue);
       expect(TaskDates(due: w(2026, 11, 7, 10, 31), zone: zone).headline(now)!.overdue, isFalse);
-    });
-
-    test('a start in the past is not overdue', () {
-      expect(TaskDates(start: w(2026, 11, 1), allDay: true, zone: zone).headline(now)!.overdue, isFalse);
     });
   });
 }

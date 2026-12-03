@@ -23,11 +23,11 @@ enum SmartList {
 /// - Trash holds the tombstoned tasks (`deleted`), whatever their status, and nothing else; every other list leaves
 ///   them out.
 /// - Completed holds the done tasks (`status` 2) and Won't Do the dropped ones (`status` -1).
-/// - The other lists hold open tasks only. Today, Tomorrow and Next 7 Days go by the due day, or by the start day when
-///   there is no due: Today is that day being today or already past (what is overdue is still to do), Tomorrow is
-///   tomorrow, and Next 7 Days is today and the six days after it. A task with no date is not in those; it is in All and
-///   in No Date, which holds the open tasks with neither a start nor a due. Text in a date cell that is not a real date
-///   reads as no date (see `TaskDates`), so such a task is in No Date, where it can be seen and fixed.
+/// - The other lists hold open tasks only. Today, Tomorrow and Next 7 Days go by the due day: Today is that day being
+///   today or already past (what is overdue is still to do), Tomorrow is tomorrow, and Next 7 Days is today and the six
+///   days after it. A task with no due is not in those; it is in All and in No Date, which holds the open tasks with no
+///   due. Text in a date cell that is not a real date reads as no date (see `TaskDates`), so such a task is in No Date,
+///   where it can be seen and fixed.
 bool smartListHas(SmartList list, Task task, {required DateTime now, String? zone}) {
   // Every list but Trash leaves out the tombstones; the Trash arm below is the only place that takes them in.
   if (task.deleted && list != SmartList.trash) return false;
@@ -45,13 +45,12 @@ bool smartListHas(SmartList list, Task task, {required DateTime now, String? zon
     case SmartList.next7Days:
       if (task.status != TaskStatus.open.value) return false;
       final dates = TaskDates.fromRow(
-        startAt: task.startAt,
         dueAt: task.dueAt,
         allDay: task.allDay,
         tz: task.tz,
         deviceZone: zone,
       );
-      final day = dates.due ?? dates.start;
+      final day = dates.due;
       if (day == null) return false;
       // An all-day task carries no zone of its own, so today is read on the device zone given.
       final days = daysBetween(TaskDates(zone: zone).wallOf(now), day);
@@ -65,17 +64,10 @@ bool smartListHas(SmartList list, Task task, {required DateTime now, String? zon
   }
 }
 
-/// The date a task is placed by in the date lists: the due, else the start, as a wall-clock reading. Null when it has
-/// neither.
+/// The date a task is placed by in the date lists: its due, as a wall-clock reading. Null when it has no due.
 DateTime? smartListDate(Task task, String? zone) {
-  final dates = TaskDates.fromRow(
-    startAt: task.startAt,
-    dueAt: task.dueAt,
-    allDay: task.allDay,
-    tz: task.tz,
-    deviceZone: zone,
-  );
-  return dates.due ?? dates.start;
+  final dates = TaskDates.fromRow(dueAt: task.dueAt, allDay: task.allDay, tz: task.tz, deviceZone: zone);
+  return dates.due;
 }
 
 /// [tasks] as [list] shows them: only its members, in its order. The date lists run from the earliest date; Completed

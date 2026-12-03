@@ -3,10 +3,10 @@ import 'package:flutter/material.dart';
 import '../../core/db/database.dart';
 import '../../core/tasks/task_dates.dart';
 
-/// The start and due of a task row, shown on [deviceZone].
+/// The due of a task row, shown on [deviceZone].
 extension TaskRowDates on Task {
   TaskDates dates(String? deviceZone) =>
-      TaskDates.fromRow(startAt: startAt, dueAt: dueAt, allDay: allDay, tz: tz, deviceZone: deviceZone);
+      TaskDates.fromRow(dueAt: dueAt, allDay: allDay, tz: tz, deviceZone: deviceZone);
 }
 
 /// The time of day of [wall], in the device's 12 or 24 hour style.
@@ -33,18 +33,12 @@ String momentText(BuildContext context, DateTime wall, {required bool timed, req
   return timed ? '$day, ${timeText(context, wall)}' : day;
 }
 
-/// What a list row says about a task's dates: the due, else "Starts" and the start.
-String headlineText(BuildContext context, DateHeadline h) {
-  final text = momentText(context, h.wall, timed: h.timed, today: h.today);
-  return h.isDue ? text : 'Starts $text';
-}
+/// What a list row says about a task's date: its due, as a day or as a moment.
+String headlineText(BuildContext context, DateHeadline h) => momentText(context, h.wall, timed: h.timed, today: h.today);
 
-/// What the dates chip on the task page says: both ends as a range, one end, or "Add date".
+/// What the dates chip on the task page says: the due, or "Add date" while there is none.
 String datesSummary(BuildContext context, TaskDates dates, DateTime now) {
-  final start = dates.start, due = dates.due;
-  if (start == null && due == null) return 'Add date';
-  final today = dates.wallOf(now);
-  String moment(DateTime w) => momentText(context, w, timed: !dates.allDay, today: today);
-  if (start != null && due != null) return start == due ? moment(due) : '${moment(start)} – ${moment(due)}';
-  return due != null ? moment(due) : 'Starts ${moment(start!)}';
+  final due = dates.due;
+  if (due == null) return 'Add date';
+  return momentText(context, due, timed: !dates.allDay, today: dates.wallOf(now));
 }

@@ -40,16 +40,16 @@ void main() {
       expect(titles(sortTasks(tasks, TaskOrder.manual)), ['b', 'a', 'c']);
     });
 
-    test('due date: earliest first, by due else start, and no date last', () async {
+    test('due date: earliest first, and no due last, whatever start the Sheet holds', () async {
       final none = await add('none');
       final late = await add('late', {'due_at': '2026-11-20', 'all_day': true});
       final soon = await add('soon', {'due_at': '2026-11-12', 'all_day': true});
-      final starts = await add('starts', {'start_at': '2026-11-15', 'all_day': true});
-      expect(titles(sortTasks([none, late, soon, starts], TaskOrder.due, zone: paris)), [
+      final startOnly = await add('start only', {'start_at': '2026-11-15', 'all_day': true});
+      expect(titles(sortTasks([none, late, soon, startOnly], TaskOrder.due, zone: paris)), [
         'soon',
-        'starts',
         'late',
         'none',
+        'start only',
       ]);
     });
 

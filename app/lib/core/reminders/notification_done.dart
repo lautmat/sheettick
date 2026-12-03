@@ -44,13 +44,12 @@ Future<String?> postponeFromNotification({
   final task = await _openTaskOf(payload, db);
   if (task == null) return null;
   final dates = TaskDates.fromRow(
-    startAt: task.startAt,
     dueAt: task.dueAt,
     allDay: task.allDay,
     tz: task.tz,
     deviceZone: zone,
   );
-  final day = dates.due ?? dates.start;
+  final day = dates.due;
   if (day != null && daysBetween(TaskDates(zone: zone).wallOf(now), day) > 0) return null;
   final changed = await postponeTasks(writer, [task], PostponeTarget.tomorrow, now: now, zone: zone);
   return changed == 0 ? null : task.id;

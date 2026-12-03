@@ -33,27 +33,25 @@ DateTime? postponeDay(PostponeTarget target, DateTime todayWall) {
 
 /// [dates] after postponing to [target], with today at [todayWall].
 ///
-/// The start and the due move together by the same whole number of calendar days, so the time of day, a timed task's zone
-/// and the distance between start and due are kept; the day of the due (the start when there is no due) lands on the
-/// target day. A task with no date gets that day as an all-day due. [PostponeTarget.noDate] gives no dates at all.
+/// The due moves to the target day, keeping its time of day and a timed task's zone. A task with no date gets that day as
+/// an all-day due. [PostponeTarget.noDate] gives no dates at all.
 TaskDates postponedDates(TaskDates dates, PostponeTarget target, {required DateTime todayWall}) =>
     datesOnDay(dates, postponeDay(target, todayWall));
 
-/// [dates] moved onto the calendar [day] (a UTC midnight), the way [postponedDates] moves them: by the same whole number
-/// of days for the start and the due, so times of day, the zone and the gap between them are kept. A task with no date
-/// gets [day] as an all-day due. A null [day] gives no dates at all.
+/// [dates] moved onto the calendar [day] (a UTC midnight), the way [postponedDates] moves them: the due keeps its time of
+/// day and zone. A task with no date gets [day] as an all-day due. A null [day] gives no dates at all.
 TaskDates datesOnDay(TaskDates dates, DateTime? day) {
   if (day == null) return const TaskDates();
-  final anchor = dates.due ?? dates.start;
-  if (anchor == null) return TaskDates(due: day, allDay: true, zone: dates.zone);
-  final shift = Duration(days: daysBetween(anchor, day));
-  return TaskDates(start: dates.start?.add(shift), due: dates.due?.add(shift), allDay: dates.allDay, zone: dates.zone);
+  final due = dates.due;
+  if (due == null) return TaskDates(due: day, allDay: true, zone: dates.zone);
+  final shift = Duration(days: daysBetween(due, day));
+  return TaskDates(due: due.add(shift), allDay: dates.allDay, zone: dates.zone);
 }
 
 /// Whether [task] is open with a due day or time that has gone by at [now] (the same test the lists colour red by).
 bool isOverdueTask(Task task, {required DateTime now, String? zone}) {
   if (task.status != TaskStatus.open.value || task.deleted) return false;
-  final dates = TaskDates.fromRow(startAt: task.startAt, dueAt: task.dueAt, allDay: task.allDay, tz: task.tz, deviceZone: zone);
+  final dates = TaskDates.fromRow(dueAt: task.dueAt, allDay: task.allDay, tz: task.tz, deviceZone: zone);
   return dates.headline(now)?.overdue ?? false;
 }
 
@@ -65,7 +63,7 @@ bool postponeChanges(Task task, PostponeTarget target, {required DateTime now, S
 /// dates differ from the result.
 bool dayChanges(Task task, DateTime? day, {String? zone}) {
   if (task.status != TaskStatus.open.value) return false;
-  final dates = TaskDates.fromRow(startAt: task.startAt, dueAt: task.dueAt, allDay: task.allDay, tz: task.tz, deviceZone: zone);
+  final dates = TaskDates.fromRow(dueAt: task.dueAt, allDay: task.allDay, tz: task.tz, deviceZone: zone);
   final moved = datesOnDay(dates, day).toFields();
   final current = dates.toFields();
   return moved.entries.any((e) => current[e.key] != e.value);
@@ -90,7 +88,7 @@ Future<int> moveTasksToDay(LocalWriter writer, Iterable<Task> tasks, DateTime? d
     var changed = 0;
     for (final task in tasks) {
       if (!dayChanges(task, day, zone: zone)) continue;
-      final dates = TaskDates.fromRow(startAt: task.startAt, dueAt: task.dueAt, allDay: task.allDay, tz: task.tz, deviceZone: zone);
+      final dates = TaskDates.fromRow(dueAt: task.dueAt, allDay: task.allDay, tz: task.tz, deviceZone: zone);
       await writer.update('tasks', task.id, datesOnDay(dates, day).toFields());
       changed++;
     }

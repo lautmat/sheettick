@@ -22,6 +22,21 @@ void main() {
     expect(f['list_id'], inbox);
   });
 
+  test('a task TickTick gives only a start is given that day as its due, since the app has no start', () {
+    final f = only(plan([task('a', extra: {'startDate': '2027-06-30T00:00:00+0900', 'isAllDay': true, 'timeZone': 'Asia/Seoul'})]), 'a').fields;
+    expect(f['due_at'], '2027-06-30');
+    expect(f['start_at'], isNull);
+  });
+
+  test('with a due as well, the due is kept and the start is not written', () {
+    final f = only(
+      plan([task('a', extra: {'startDate': '2027-06-20T00:00:00+0900', 'dueDate': '2027-06-30T00:00:00+0900', 'isAllDay': true, 'timeZone': 'Asia/Seoul'})]),
+      'a',
+    ).fields;
+    expect(f['due_at'], '2027-06-30');
+    expect(f['start_at'], isNull);
+  });
+
   // The all-day date is the day in the task's own zone, whatever the offset of the text or the importing device.
   for (final c in const [
     ['Asia/Seoul', '2027-06-30T00:00:00+0900', '2027-06-30'],

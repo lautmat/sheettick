@@ -28,12 +28,12 @@ SimpleSelectStatement<$TagsTable, Tag> _liveTags(AppDatabase db) => db.select(db
 
 List<String> _names(List<Tag> rows) => parseTags(formatTags(rows.map((r) => r.name)));
 
-/// The colour that marks [priority]: red for high, orange for medium, blue for low, as in TickTick. Null for none.
+/// The colour that marks [priority]: red for high, orange for medium, blue for low and grey for none, as in TickTick.
 Color? priorityColor(Priority priority) => switch (priority) {
   Priority.high => Colors.red.shade600,
   Priority.medium => Colors.orange.shade700,
   Priority.low => Colors.blue.shade600,
-  Priority.none => null,
+  Priority.none => Colors.grey.shade600,
 };
 
 /// A task's dates, priority and tags on its page. Each change is written at once.

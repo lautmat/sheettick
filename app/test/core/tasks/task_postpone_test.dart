@@ -90,18 +90,18 @@ void main() {
       expect(after.dueAt, '2026-11-12T09:30:00+01:00');
     });
 
-    test('start and due move together, keeping the distance between them', () async {
+    test('the due moves and the start the Sheet holds is written empty', () async {
       final task = await add({'start_at': '2026-11-02T08:00:00+01:00', 'due_at': '2026-11-04T17:00:00+01:00', 'tz': paris});
       final after = await postpone(task, PostponeTarget.today);
       expect(after.dueAt, '2026-11-12T17:00:00+01:00');
-      expect(after.startAt, '2026-11-10T08:00:00+01:00');
+      expect(after.startAt, isNull);
     });
 
-    test('a task with only a start moves its start', () async {
+    test('a start alone is not a date: the task gets the day as its due', () async {
       final task = await add({'start_at': '2026-11-02', 'all_day': true});
       final after = await postpone(task, PostponeTarget.tomorrow);
-      expect(after.startAt, '2026-11-13');
-      expect(after.dueAt, isNull);
+      expect(after.dueAt, '2026-11-13');
+      expect(after.startAt, isNull);
     });
 
     test('a task moved earlier works too: a future task can be brought to today', () async {
@@ -173,11 +173,11 @@ void main() {
       return reload(t);
     }
 
-    test('a picked day works the way a named target does: time of day, zone and the start-to-due gap are kept', () async {
-      final timed = await add({'start_at': '2026-11-02T08:00:00+01:00', 'due_at': '2026-11-04T17:00:00+01:00', 'tz': paris});
+    test('a picked day works the way a named target does: time of day and zone are kept', () async {
+      final timed = await add({'due_at': '2026-11-04T17:00:00+01:00', 'tz': paris});
       final after = await moveTo(timed, DateTime.utc(2026, 12, 24));
       expect(after.dueAt, '2026-12-24T17:00:00+01:00');
-      expect(after.startAt, '2026-12-22T08:00:00+01:00');
+      expect(after.startAt, isNull);
       expect(after.tz, paris);
     });
 

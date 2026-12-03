@@ -38,10 +38,10 @@ void main() {
     expect(await listsOf(await add('Plain')), {SmartList.all, SmartList.noDate});
   });
 
-  test('No Date holds open tasks with neither a start nor a due, from every list', () async {
+  test('No Date holds open tasks with no due, from every list', () async {
     expect(await listsOf(await add('in a list', fields: {'list_id': 'some-list'})), contains(SmartList.noDate));
     expect(await listsOf(await add('due', fields: {'due_at': '2026-12-01', 'all_day': true})), isNot(contains(SmartList.noDate)));
-    expect(await listsOf(await add('start', fields: {'start_at': '2026-12-01', 'all_day': true})), isNot(contains(SmartList.noDate)));
+    expect(await listsOf(await add('start', fields: {'start_at': '2026-12-01', 'all_day': true})), contains(SmartList.noDate));
     expect(
       await listsOf(await add('timed', fields: {'due_at': '2026-12-01T09:00:00+01:00', 'tz': paris})),
       isNot(contains(SmartList.noDate)),
@@ -77,9 +77,9 @@ void main() {
     expect(await due('2026-11-18'), {SmartList.all});
   });
 
-  test('a task with only a start is placed by its start; a due wins over the start', () async {
+  test('a start the Sheet still holds is ignored: a task is placed by its due alone', () async {
     final startOnly = await add('s', fields: {'start_at': '2026-11-12', 'all_day': true});
-    expect(await listsOf(startOnly), {SmartList.all, SmartList.tomorrow, SmartList.next7Days});
+    expect(await listsOf(startOnly), {SmartList.all, SmartList.noDate});
     final both = await add('b', fields: {'start_at': '2026-11-10', 'due_at': '2026-11-12', 'all_day': true});
     expect(await listsOf(both), {SmartList.all, SmartList.tomorrow, SmartList.next7Days});
   });

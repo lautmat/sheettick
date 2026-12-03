@@ -9,7 +9,7 @@ import '../common/local_edit.dart';
 import '../tasks/date_labels.dart';
 
 /// The chip on a task's page that shows its reminders and opens [showRemindersDialog]. A change is written at once.
-/// A task with no start or due has nothing to be relative to, so the chip waits for a date.
+/// A task with no due has nothing to be relative to, so the chip waits for a date.
 class TaskRemindersChip extends ConsumerWidget {
   const TaskRemindersChip({super.key, required this.task});
 
@@ -50,7 +50,7 @@ class TaskRemindersChip extends ConsumerWidget {
       key: const Key('taskReminders'),
       avatar: Icon(triggers.isEmpty ? Icons.notifications_none : Icons.notifications_active_outlined, size: 18),
       label: Text(label),
-      tooltip: dates.isEmpty ? 'Set a start or due date first' : 'Reminders',
+      tooltip: dates.isEmpty ? 'Set a due date first' : 'Reminders',
       onPressed: dates.isEmpty ? null : () => _edit(context, ref, allDay: dates.allDay),
     );
   }
@@ -133,7 +133,7 @@ class _RemindersDialogState extends State<_RemindersDialog> {
               ),
               const SizedBox(height: 8),
               Text(
-                'Counted from the start, or from the due date when there is no start.',
+                'Counted from the due date.',
                 style: Theme.of(context).textTheme.bodySmall,
               ),
             ],

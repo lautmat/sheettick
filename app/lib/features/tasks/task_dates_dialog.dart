@@ -14,7 +14,7 @@ const _defaultHour = 9;
 final _firstDate = DateTime(2000);
 final _lastDate = DateTime(2100);
 
-/// The chip on a task's page that shows its start and due and opens [showTaskDatesDialog]. A change is written at once.
+/// The chip on a task's page that shows its due and opens [showTaskDatesDialog]. A change is written at once.
 class TaskDatesChip extends ConsumerWidget {
   const TaskDatesChip({super.key, required this.task});
 
@@ -54,8 +54,8 @@ class TaskDatesChip extends ConsumerWidget {
   }
 }
 
-/// Asks for a task's start, due, and whether they are all-day dates. Null when the user cancels or changes nothing;
-/// [TaskDates.isEmpty] when they clear the dates. [zone] is the device's IANA zone, which timed values are set in.
+/// Asks for a task's due, and whether it is an all-day date. Null when the user cancels or changes nothing;
+/// [TaskDates.isEmpty] when they clear it. [zone] is the device's IANA zone, which timed values are set in.
 Future<TaskDates?> showTaskDatesDialog(BuildContext context, {required TaskDates initial, required String? zone}) {
   return showDialog<TaskDates>(
     context: context,
@@ -74,14 +74,28 @@ class _TaskDatesDialog extends StatefulWidget {
 }
 
 class _TaskDatesDialogState extends State<_TaskDatesDialog> {
-  /// The dates as the dialog opened, on the device's zone. A new task starts as all-day dates.
+  /// The dates as the dialog opened, on the device's zone. A new task starts as an all-day date.
   late final TaskDates _baseline = TaskDates(
-    start: widget.initial.start,
     due: widget.initial.due,
     allDay: widget.initial.isEmpty ? true : widget.initial.allDay,
     zone: widget.zone,
   );
   late TaskDates _dates = _baseline;
+
+  /// Today's wall-clock reading where the dates are shown.
+  DateTime get _today => _dates.wallOf(DateTime.now());
+
+  /// Whether the due is the day [offset] days from today: 0 is today, 1 is tomorrow.
+  bool _isDay(int offset) {
+    final due = _dates.due;
+    return due != null && daysBetween(_today, due) == offset;
+  }
+
+  /// The calendar day [offset] days from today, as a UTC midnight.
+  DateTime _dayFromToday(int offset) {
+    final today = _today;
+    return DateTime.utc(today.year, today.month, today.day + offset);
+  }
 
   /// [seed] kept inside the range the picker accepts, as a local date for it.
   DateTime _pickerDate(DateTime seed) {
@@ -91,40 +105,41 @@ class _TaskDatesDialogState extends State<_TaskDatesDialog> {
     return day;
   }
 
-  Future<void> _pickDate({required bool start}) async {
-    final current = start ? _dates.start : _dates.due;
-    final other = start ? _dates.due : _dates.start;
-    final seed = current ?? other ?? _dates.wallOf(DateTime.now());
-    final picked = await showDatePicker(
-      context: context,
-      initialDate: _pickerDate(seed),
-      firstDate: _firstDate,
-      lastDate: _lastDate,
-      helpText: start ? 'Start date' : 'Due date',
-    );
-    if (picked == null || !mounted) return;
+  /// Sets the due to the calendar day [day]. A timed due keeps its time of day, or gets [_defaultHour]:00 when it had
+  /// none.
+  void _setDay(DateTime day) {
+    final current = _dates.due;
     final hour = _dates.allDay ? 0 : (current?.hour ?? _defaultHour);
     final minute = _dates.allDay ? 0 : (current?.minute ?? 0);
-    final wall = DateTime.utc(picked.year, picked.month, picked.day, hour, minute);
-    setState(() => _dates = start ? _dates.withStart(wall) : _dates.withDue(wall));
+    setState(() => _dates = _dates.withDue(DateTime.utc(day.year, day.month, day.day, hour, minute)));
   }
 
-  Future<void> _pickTime({required bool start}) async {
-    final current = start ? _dates.start : _dates.due;
+  Future<void> _pickDate() async {
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _pickerDate(_dates.due ?? _today),
+      firstDate: _firstDate,
+      lastDate: _lastDate,
+      helpText: 'Due date',
+    );
+    if (picked == null || !mounted) return;
+    _setDay(picked);
+  }
+
+  Future<void> _pickTime() async {
+    final current = _dates.due;
     if (current == null) return;
     final picked = await showTimePicker(
       context: context,
       initialTime: TimeOfDay(hour: current.hour, minute: current.minute),
-      helpText: start ? 'Start time' : 'Due time',
+      helpText: 'Due time',
     );
     if (picked == null || !mounted) return;
     final wall = DateTime.utc(current.year, current.month, current.day, picked.hour, picked.minute);
-    setState(() => _dates = start ? _dates.withStart(wall) : _dates.withDue(wall));
+    setState(() => _dates = _dates.withDue(wall));
   }
 
-  void _clearOne({required bool start}) {
-    setState(() => _dates = start ? _dates.withStart(null) : _dates.withDue(null));
-  }
+  void _clearDue() => setState(() => _dates = _dates.withDue(null));
 
   void _done() => Navigator.pop(context, _dates == _baseline ? null : _dates);
 
@@ -132,12 +147,29 @@ class _TaskDatesDialogState extends State<_TaskDatesDialog> {
   Widget build(BuildContext context) {
     final l10n = MaterialLocalizations.of(context);
     return AlertDialog(
-      title: const Text('Dates'),
+      title: const Text('Due date'),
       content: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            Wrap(
+              spacing: 8,
+              children: [
+                ChoiceChip(
+                  key: const Key('dueToday'),
+                  label: const Text('Today'),
+                  selected: _isDay(0),
+                  onSelected: (_) => _setDay(_dayFromToday(0)),
+                ),
+                ChoiceChip(
+                  key: const Key('dueTomorrow'),
+                  label: const Text('Tomorrow'),
+                  selected: _isDay(1),
+                  onSelected: (_) => _setDay(_dayFromToday(1)),
+                ),
+              ],
+            ),
             SwitchListTile(
               key: const Key('allDaySwitch'),
               contentPadding: EdgeInsets.zero,
@@ -145,27 +177,14 @@ class _TaskDatesDialogState extends State<_TaskDatesDialog> {
               value: _dates.allDay,
               onChanged: (on) => setState(() => _dates = _dates.withAllDay(on, defaultHour: _defaultHour)),
             ),
-            _DateRow(
-              label: 'Start',
-              keyPrefix: 'start',
-              wall: _dates.start,
-              timed: !_dates.allDay,
-              dateText: (w) => l10n.formatMediumDate(w),
-              timeText: (w) => timeText(context, w),
-              onPickDate: () => _pickDate(start: true),
-              onPickTime: () => _pickTime(start: true),
-              onClear: () => _clearOne(start: true),
-            ),
-            _DateRow(
-              label: 'Due',
-              keyPrefix: 'due',
+            _DueRow(
               wall: _dates.due,
               timed: !_dates.allDay,
               dateText: (w) => l10n.formatMediumDate(w),
               timeText: (w) => timeText(context, w),
-              onPickDate: () => _pickDate(start: false),
-              onPickTime: () => _pickTime(start: false),
-              onClear: () => _clearOne(start: false),
+              onPickDate: _pickDate,
+              onPickTime: _pickTime,
+              onClear: _clearDue,
             ),
           ],
         ),
@@ -187,11 +206,10 @@ class _TaskDatesDialogState extends State<_TaskDatesDialog> {
   }
 }
 
-/// One line of the dialog: a label, then the date and time buttons, or "Set date" while there is none.
-class _DateRow extends StatelessWidget {
-  const _DateRow({
-    required this.label,
-    required this.keyPrefix,
+/// The due line of the dialog: a label, then the date and time buttons, or "Set date" while there is none. The button
+/// at the end removes the due.
+class _DueRow extends StatelessWidget {
+  const _DueRow({
     required this.wall,
     required this.timed,
     required this.dateText,
@@ -201,8 +219,6 @@ class _DateRow extends StatelessWidget {
     required this.onClear,
   });
 
-  final String label;
-  final String keyPrefix;
   final DateTime? wall;
   final bool timed;
   final String Function(DateTime) dateText;
@@ -216,25 +232,25 @@ class _DateRow extends StatelessWidget {
     final w = wall;
     return Row(
       children: [
-        SizedBox(width: 52, child: Text(label)),
+        const SizedBox(width: 52, child: Text('Due')),
         Expanded(
           child: Wrap(
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               TextButton(
-                key: Key('${keyPrefix}DateButton'),
+                key: const Key('dueDateButton'),
                 onPressed: onPickDate,
                 child: Text(w == null ? 'Set date' : dateText(w)),
               ),
               if (w != null && timed)
-                TextButton(key: Key('${keyPrefix}TimeButton'), onPressed: onPickTime, child: Text(timeText(w))),
+                TextButton(key: const Key('dueTimeButton'), onPressed: onPickTime, child: Text(timeText(w))),
             ],
           ),
         ),
         if (w != null)
           IconButton(
-            key: Key('${keyPrefix}Clear'),
-            tooltip: 'Remove $label',
+            key: const Key('dueClear'),
+            tooltip: 'Remove due date',
             icon: const Icon(Icons.close, size: 18),
             onPressed: onClear,
           ),
