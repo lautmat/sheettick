@@ -53,8 +53,9 @@ void main() {
   /// An Inbox with three tasks in the order they were made (manual order): Pear (low), apple (high), Mango (no priority).
   Future<({String inbox, String work})> seed(WidgetTester tester) async {
     late String inbox, work;
+    var clock = DateTime.utc(2026, 1, 1);
+    final w = LocalWriter(store, deviceId: 'win-test', clock: () => clock = clock.add(const Duration(minutes: 1)));
     await tester.runAsync(() async {
-      final w = writer();
       inbox = await w.insert('lists', {'name': 'Inbox', 'is_inbox': true});
       work = await w.insert('lists', {'name': 'Work'});
       await w.insert('tasks', {'title': 'Pear', 'list_id': inbox, 'priority': 1, 'sort_order': 1.0, 'tags': 'fruit'});
@@ -126,6 +127,18 @@ void main() {
     await choose(tester, const Key('orderByField'), 'Priority');
     await closeDialog(tester);
     expect(order(tester, titles), ['apple', 'Pear', 'Mango']);
+
+    await openDialog(tester);
+    await choose(tester, const Key('orderByField'), 'Tag');
+    await closeDialog(tester);
+    expect(order(tester, titles), ['Pear', 'apple', 'Mango']);
+    expect((await listRow(tester, ids.inbox)).orderBy, 'tag');
+
+    await openDialog(tester);
+    await choose(tester, const Key('orderByField'), 'Modified');
+    await closeDialog(tester);
+    expect(order(tester, titles), ['Mango', 'apple', 'Pear']);
+    expect((await listRow(tester, ids.inbox)).orderBy, 'modified');
 
     await openDialog(tester);
     await choose(tester, const Key('orderByField'), 'Manual');

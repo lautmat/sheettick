@@ -75,6 +75,31 @@ void main() {
       expect(titles(sortTasks([first, second, third], TaskOrder.created)), ['third', 'second', 'first']);
     });
 
+    test('modified: most recently updated first', () async {
+      final first = await add('first');
+      final second = await add('second');
+      await writer.update('tasks', first.id, {'title': 'first edited'});
+      final firstEdited = await (db.select(db.tasks)..where((t) => t.id.equals(first.id))).getSingle();
+      expect(titles(sortTasks([second, firstEdited], TaskOrder.modified)), ['first edited', 'second']);
+    });
+
+    test('tag: A to Z ignoring case, untagged last, ties keep manual order', () async {
+      final plain1 = await add('plain1');
+      final zeta = await add('zeta', {'tags': 'Zeta'});
+      final alpha = await add('alpha', {'tags': 'work,alpha'});
+      final beta1 = await add('beta1', {'tags': 'Beta'});
+      final beta2 = await add('beta2', {'tags': 'beta'});
+      final plain2 = await add('plain2');
+      expect(titles(sortTasks([plain1, zeta, alpha, beta1, beta2, plain2], TaskOrder.tag)), [
+        'alpha',
+        'beta1',
+        'beta2',
+        'zeta',
+        'plain1',
+        'plain2',
+      ]);
+    });
+
     test('title: A to Z ignoring case', () async {
       final tasks = [await add('banana'), await add('Apple'), await add('cherry')];
       expect(titles(sortTasks(tasks, TaskOrder.title)), ['Apple', 'banana', 'cherry']);
@@ -176,6 +201,8 @@ void main() {
 
   test('the stored text maps to the choice, and anything else is the default', () {
     expect(TaskOrder.of('due'), TaskOrder.due);
+    expect(TaskOrder.of('modified'), TaskOrder.modified);
+    expect(TaskOrder.of('tag'), TaskOrder.tag);
     expect(TaskOrder.of(null), TaskOrder.manual);
     expect(TaskOrder.of('nonsense'), TaskOrder.manual);
     expect(TaskGroup.of('tag'), TaskGroup.tag);
