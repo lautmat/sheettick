@@ -15,7 +15,8 @@ class SelectedListId extends Notifier<String?> {
 
 final selectedListIdProvider = NotifierProvider<SelectedListId, String?>(SelectedListId.new);
 
-/// The smart list on screen, or null when the picked list (or the Inbox) is. It wins over [selectedListIdProvider].
+/// The smart list on screen, or null when the picked list (or tag / Inbox) is. It wins over [selectedListIdProvider]
+/// and [selectedTagIdProvider].
 class SelectedSmartList extends Notifier<SmartList?> {
   @override
   SmartList? build() => null;
@@ -25,10 +26,33 @@ class SelectedSmartList extends Notifier<SmartList?> {
 
 final selectedSmartListProvider = NotifierProvider<SelectedSmartList, SmartList?>(SelectedSmartList.new);
 
-/// Shows the list [id] (null: the Inbox), leaving any smart list.
+/// The tag selected in the sidebar, by id, or null when a list or smart list is shown.
+class SelectedTagId extends Notifier<String?> {
+  @override
+  String? build() => null;
+
+  void select(String? id) => state = id;
+}
+
+final selectedTagIdProvider = NotifierProvider<SelectedTagId, String?>(SelectedTagId.new);
+
+/// Shows the list [id] (null: the Inbox), leaving any smart list or tag view.
 void openList(WidgetRef ref, String? id) {
   ref.read(selectedSmartListProvider.notifier).select(null);
+  ref.read(selectedTagIdProvider.notifier).select(null);
   ref.read(selectedListIdProvider.notifier).select(id);
+}
+
+/// Shows the smart list [list], leaving any tag view.
+void openSmartList(WidgetRef ref, SmartList list) {
+  ref.read(selectedTagIdProvider.notifier).select(null);
+  ref.read(selectedSmartListProvider.notifier).select(list);
+}
+
+/// Shows tasks carrying tag [tagId], leaving any smart list.
+void openTag(WidgetRef ref, String tagId) {
+  ref.read(selectedSmartListProvider.notifier).select(null);
+  ref.read(selectedTagIdProvider.notifier).select(tagId);
 }
 
 /// The list on screen: the picked list while it is live (not deleted, not archived), otherwise the Inbox. Null
@@ -63,4 +87,22 @@ final foldersProvider = StreamProvider<List<Folder>>((ref) {
     ..where((f) => f.deleted.equals(false))
     ..orderBy([(f) => OrderingTerm.asc(f.sortOrder), (f) => OrderingTerm.asc(f.name)]);
   return query.watch();
+});
+
+/// Live tags from the `tags` tab, in order.
+final tagsProvider = StreamProvider<List<Tag>>((ref) {
+  final db = ref.watch(appDatabaseProvider);
+  final query = db.select(db.tags)
+    ..where((t) => t.deleted.equals(false))
+    ..orderBy([(t) => OrderingTerm.asc(t.sortOrder), (t) => OrderingTerm.asc(t.name)]);
+  return query.watch();
+});
+
+/// The currently selected tag while it still exists, or null.
+final activeTagProvider = StreamProvider<Tag?>((ref) {
+  final db = ref.watch(appDatabaseProvider);
+  final picked = ref.watch(selectedTagIdProvider);
+  if (picked == null) return Stream.value(null);
+  final query = db.select(db.tags)..where((t) => t.id.equals(picked) & t.deleted.equals(false));
+  return query.watchSingleOrNull();
 });

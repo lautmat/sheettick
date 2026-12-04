@@ -4,9 +4,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/db/database.dart';
 import '../../core/providers.dart';
 import '../../core/tasks/smart_lists.dart';
+import '../../core/tasks/tags.dart';
 import '../../core/tasks/task_postpone.dart';
 import '../../core/sync/sync_controller.dart';
 import '../../core/tasks/task_bulk.dart';
+import '../common/colour_dialog.dart';
 import '../common/local_edit.dart';
 import '../common/name_dialog.dart';
 import '../common/pick_dialog.dart';
@@ -18,10 +20,7 @@ import 'lists_providers.dart';
 const kSidebarBreakpoint = 720.0;
 const kSidebarWidth = 280.0;
 
-/// The colours a list can take, stored as `#RRGGBB` in `lists.color`.
-const kListColours = ['#E53935', '#FB8C00', '#FDD835', '#43A047', '#00897B', '#1E88E5', '#8E24AA', '#6D4C41'];
-
-/// Folders with their lists, the Archived lists, and buttons to add a list or a folder.
+/// Folders with their lists, the Archived lists, tags, and buttons to add a list or a folder.
 class ListsSidebar extends ConsumerWidget {
   const ListsSidebar({super.key});
 
@@ -29,11 +28,13 @@ class ListsSidebar extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final lists = ref.watch(sidebarListsProvider).value ?? const <TaskList>[];
     final folders = ref.watch(foldersProvider).value ?? const <Folder>[];
+    final tags = ref.watch(tagsProvider).value ?? const <Tag>[];
     final folderIds = {for (final f in folders) f.id};
     // A list whose folder was deleted shows at the top level.
     bool inFolder(TaskList l) => !l.isInbox && l.folderId != null && folderIds.contains(l.folderId);
     final live = lists.where((l) => !l.archived).toList();
     final archived = lists.where((l) => l.archived && !l.isInbox).toList();
+    final tagEntries = tagTree(tags);
 
     return ListView(
       padding: const EdgeInsets.symmetric(vertical: 8),
@@ -61,6 +62,20 @@ class ListsSidebar extends ConsumerWidget {
           title: const Text('New folder'),
           onTap: () => _newFolder(context, ref),
         ),
+        const Divider(),
+        ListTile(
+          key: const Key('tagsHeader'),
+          dense: true,
+          leading: const Icon(Icons.label_outline),
+          title: Text('Tags', style: Theme.of(context).textTheme.titleSmall),
+          trailing: IconButton(
+            key: const Key('newTag'),
+            tooltip: 'New tag',
+            icon: const Icon(Icons.add, size: 18),
+            onPressed: () => _newTag(context, ref),
+          ),
+        ),
+        for (final entry in tagEntries) _TagTile(tag: entry.tag, depth: entry.depth),
         if (kDevTools)
           ListTile(
             key: const Key('importTickTick'),
@@ -100,7 +115,7 @@ class _SmartTile extends ConsumerWidget {
       leading: Icon(_smartIcons[smart]),
       title: Text(smart.label),
       onTap: () {
-        ref.read(selectedSmartListProvider.notifier).select(smart);
+        openSmartList(ref, smart);
         Scaffold.maybeOf(context)?.closeDrawer();
       },
     );
@@ -122,8 +137,8 @@ class _ListTile extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final inSmart = ref.watch(selectedSmartListProvider) != null;
-    final activeId = inSmart ? null : ref.watch(activeListProvider).value?.id;
+    final inOther = ref.watch(selectedSmartListProvider) != null || ref.watch(selectedTagIdProvider) != null;
+    final activeId = inOther ? null : ref.watch(activeListProvider).value?.id;
     final scheme = Theme.of(context).colorScheme;
     // Tasks dropped on a list go to the end of it, outside any section.
     return TaskDropTarget(
@@ -140,7 +155,7 @@ class _ListTile extends ConsumerWidget {
       selected: activeId == list.id,
       leading: list.isInbox
           ? const Icon(Icons.inbox_outlined)
-          : Icon(Icons.circle, size: 12, color: _parseColour(list.color) ?? scheme.outlineVariant),
+          : Icon(Icons.circle, size: 12, color: parseHexColour(list.color) ?? scheme.outlineVariant),
       title: Text(list.name.isEmpty ? '(untitled)' : list.name, overflow: TextOverflow.ellipsis),
       trailing: list.isInbox ? null : _ListMenu(list: list),
       onTap: () {
@@ -248,7 +263,7 @@ Future<void> _colourList(BuildContext context, WidgetRef ref, TaskList list) asy
   // '' means "no colour"; null means the dialog was cancelled.
   final picked = await showDialog<String>(
     context: context,
-    builder: (_) => _ColourDialog(current: list.color),
+    builder: (_) => ColourDialog(current: list.color),
   );
   if (picked == null) return;
   await updateRow(ref, 'lists', list.id, {'color': picked.isEmpty ? null : picked});
@@ -386,50 +401,149 @@ Future<void> _deleteFolder(BuildContext context, WidgetRef ref, Folder folder) a
   ref.read(syncControllerProvider.notifier).requestSoon();
 }
 
-// ---- Dialogs ----------------------------------------------------------------------------------------------------
+// ---- Tags -------------------------------------------------------------------------------------------------------
 
-class _ColourDialog extends StatelessWidget {
-  const _ColourDialog({required this.current});
+class _TagTile extends ConsumerWidget {
+  const _TagTile({required this.tag, required this.depth});
 
-  final String? current;
+  final Tag tag;
+  final int depth;
 
   @override
-  Widget build(BuildContext context) {
-    return AlertDialog(
-      title: const Text('Colour'),
-      content: Wrap(
-        spacing: 12,
-        runSpacing: 12,
-        children: [
-          for (final hex in kListColours)
-            InkWell(
-              key: Key('colour-$hex'),
-              customBorder: const CircleBorder(),
-              onTap: () => Navigator.pop(context, hex),
-              child: CircleAvatar(
-                backgroundColor: _parseColour(hex),
-                radius: 18,
-                child: hex == current ? const Icon(Icons.check, color: Colors.white) : null,
-              ),
-            ),
-        ],
-      ),
-      actions: [
-        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
-        TextButton(
-          key: const Key('noColour'),
-          onPressed: () => Navigator.pop(context, ''),
-          child: const Text('No colour'),
-        ),
+  Widget build(BuildContext context, WidgetRef ref) {
+    final inSmart = ref.watch(selectedSmartListProvider) != null;
+    final activeTagId = inSmart ? null : ref.watch(selectedTagIdProvider);
+    final colour = parseHexColour(tag.color);
+    final indent = depth > 4 ? 4 : depth;
+    return ListTile(
+      key: Key('tag-${tag.id}'),
+      contentPadding: EdgeInsets.only(left: 16.0 + 16.0 * indent, right: 0),
+      selected: activeTagId == tag.id,
+      leading: colour != null
+          ? Icon(Icons.circle, size: 12, color: colour)
+          : const Icon(Icons.tag, size: 16),
+      title: Text(tag.name.isEmpty ? '(untitled)' : tag.name, overflow: TextOverflow.ellipsis),
+      trailing: _TagMenu(tag: tag),
+      onTap: () {
+        openTag(ref, tag.id);
+        Scaffold.maybeOf(context)?.closeDrawer();
+      },
+    );
+  }
+}
+
+enum _TagAction { rename, colour, nest, delete }
+
+class _TagMenu extends ConsumerWidget {
+  const _TagMenu({required this.tag});
+
+  final Tag tag;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return PopupMenuButton<_TagAction>(
+      key: Key('tagMenu-${tag.id}'),
+      tooltip: 'Tag options',
+      onSelected: (action) {
+        switch (action) {
+          case _TagAction.rename:
+            _renameTag(context, ref, tag);
+          case _TagAction.colour:
+            _colourTag(context, ref, tag);
+          case _TagAction.nest:
+            _nestTag(context, ref, tag);
+          case _TagAction.delete:
+            _deleteTag(context, ref, tag);
+        }
+      },
+      itemBuilder: (_) => const [
+        PopupMenuItem(value: _TagAction.rename, child: Text('Rename')),
+        PopupMenuItem(value: _TagAction.colour, child: Text('Colour')),
+        PopupMenuItem(value: _TagAction.nest, child: Text('Nest under')),
+        PopupMenuItem(value: _TagAction.delete, child: Text('Delete')),
       ],
     );
   }
 }
 
-// ---- Helpers ----------------------------------------------------------------------------------------------------
+Future<void> _newTag(BuildContext context, WidgetRef ref) async {
+  final name = await showDialog<String>(
+    context: context,
+    builder: (_) => const NameDialog(title: 'New tag'),
+  );
+  if (name == null || cleanTagName(name) == null) return;
+  final writer = await ref.read(localWriterProvider.future);
+  await ensureTag(writer, name);
+  ref.read(syncControllerProvider.notifier).requestSoon();
+}
 
-/// `#RRGGBB` as a colour. Null for no colour, or for a value a hand edit in the Sheet left unreadable.
-Color? _parseColour(String? hex) {
-  if (hex == null || !RegExp(r'^#[0-9A-Fa-f]{6}$').hasMatch(hex)) return null;
-  return Color(0xFF000000 | int.parse(hex.substring(1), radix: 16));
+Future<void> _renameTag(BuildContext context, WidgetRef ref, Tag tag) async {
+  final name = await showDialog<String>(
+    context: context,
+    builder: (_) => NameDialog(title: 'Rename tag', initial: tag.name),
+  );
+  if (name == null) return;
+  final writer = await ref.read(localWriterProvider.future);
+  final result = await renameTag(writer, tag.id, name);
+  if (result == null) return;
+  if (result.mergedIntoId != null && ref.read(selectedTagIdProvider) == tag.id) {
+    ref.read(selectedTagIdProvider.notifier).select(result.mergedIntoId);
+  }
+  ref.read(syncControllerProvider.notifier).requestSoon();
+}
+
+Future<void> _colourTag(BuildContext context, WidgetRef ref, Tag tag) async {
+  final picked = await showDialog<String>(
+    context: context,
+    builder: (_) => ColourDialog(current: tag.color),
+  );
+  if (picked == null) return;
+  await updateRow(ref, 'tags', tag.id, {'color': picked.isEmpty ? null : picked});
+}
+
+Future<void> _nestTag(BuildContext context, WidgetRef ref, Tag tag) async {
+  final allTags = await ref.read(tagsProvider.future);
+  if (!context.mounted) return;
+  final forbidden = tagSubtreeKeys(allTags, tag.name);
+  final candidates = [
+    for (final t in allTags)
+      if (!forbidden.contains(t.name.trim().toLowerCase())) t,
+  ];
+  final currentParentKey = cleanTagName(tag.parent ?? '')?.toLowerCase();
+  final currentId = currentParentKey == null
+      ? null
+      : candidates.where((t) => t.name.trim().toLowerCase() == currentParentKey).map((t) => t.id).firstOrNull;
+  final picked = await showDialog<String>(
+    context: context,
+    builder: (_) => PickDialog(
+      title: 'Nest under tag',
+      noneLabel: 'No parent (top level)',
+      options: [for (final t in candidates) (id: t.id, name: t.name)],
+      current: currentId,
+    ),
+  );
+  if (picked == null) return;
+  final parentName = picked.isEmpty ? null : candidates.where((t) => t.id == picked).map((t) => t.name).firstOrNull;
+  final writer = await ref.read(localWriterProvider.future);
+  await setTagParent(writer, tag.id, parentName);
+  ref.read(syncControllerProvider.notifier).requestSoon();
+}
+
+Future<void> _deleteTag(BuildContext context, WidgetRef ref, Tag tag) async {
+  final confirmed = await showDialog<bool>(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: const Text('Delete tag?'),
+      content: Text('#${tag.name} is removed from all tasks.'),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
+        FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Delete')),
+      ],
+    ),
+  );
+  if (confirmed != true) return;
+  if (ref.read(selectedTagIdProvider) == tag.id) ref.read(selectedTagIdProvider.notifier).select(null);
+  final writer = await ref.read(localWriterProvider.future);
+  await deleteTag(writer, tag.id);
+  ref.read(syncControllerProvider.notifier).requestSoon();
 }

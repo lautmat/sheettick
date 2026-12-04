@@ -8,7 +8,9 @@ import '../../core/sync/local_writer.dart';
 import '../../core/sync/sync_controller.dart';
 import '../../core/tasks/priority.dart';
 import '../../core/tasks/tags.dart';
+import '../common/colour_dialog.dart';
 import '../common/local_edit.dart';
+import '../lists/lists_providers.dart';
 import '../reminders/task_reminders.dart';
 import '../reminders/task_snooze.dart';
 import 'task_dates_dialog.dart';
@@ -91,7 +93,11 @@ class _TaskAttributesState extends ConsumerState<TaskAttributes> {
   Widget build(BuildContext context) {
     final priority = Priority.of(widget.task.priority);
     final tags = parseTags(widget.task.tags);
-    final known = ref.watch(tagNamesProvider).value ?? const <String>[];
+    final knownTags = ref.watch(tagsProvider).value ?? const <Tag>[];
+    final known = [for (final t in knownTags) t.name];
+    final tagColours = <String, Color>{
+      for (final t in knownTags) t.name.toLowerCase(): ?parseHexColour(t.color),
+    };
     return Padding(
       padding: const EdgeInsets.only(top: 8),
       child: Wrap(
@@ -131,13 +137,18 @@ class _TaskAttributesState extends ConsumerState<TaskAttributes> {
               label: Text(priority == Priority.none ? 'Priority' : priority.label),
             ),
           ),
-          for (final tag in tags)
-            InputChip(
-              key: Key('tag-$tag'),
-              label: Text('#$tag'),
-              deleteButtonTooltipMessage: 'Remove tag',
-              onDeleted: () => _removeTag(tag),
-            ),
+          for (final tag in tags) ...[
+            () {
+              final colour = tagColours[tag.toLowerCase()];
+              return InputChip(
+                key: Key('tag-$tag'),
+                avatar: colour != null ? Icon(Icons.circle, size: 12, color: colour) : null,
+                label: Text('#$tag'),
+                deleteButtonTooltipMessage: 'Remove tag',
+                onDeleted: () => _removeTag(tag),
+              );
+            }(),
+          ],
           SizedBox(
             width: 160,
             child: RawAutocomplete<String>(

@@ -160,5 +160,70 @@ void main() {
       expect((await task()).tags, 'home');
       expect((await tagRows()).map((r) => r.name), containsAll(['work', 'home']));
     });
+
+    test('renameTag renames the tag, updates tasks and child parents, and merges duplicates', () async {
+      final workId = await writer.insert('tags', {'name': 'Work', 'sort_order': 1.0});
+      final subId = await writer.insert('tags', {'name': 'Urgent', 'parent': 'work', 'sort_order': 2.0});
+      final t1 = await writer.insert('tasks', {'list_id': 'inbox', 'title': 'T1', 'tags': 'home,WORK'});
+      final t2 = await writer.insert('tasks', {'list_id': 'inbox', 'title': 'T2', 'tags': 'work,office'});
+
+      final res = await renameTag(writer, workId, 'Office');
+      expect(res?.name, 'Office');
+      expect(res?.updatedTasks, 2);
+
+      final t1Row = await (db.select(db.tasks)..where((t) => t.id.equals(t1))).getSingle();
+      final t2Row = await (db.select(db.tasks)..where((t) => t.id.equals(t2))).getSingle();
+      expect(t1Row.tags, 'home,Office');
+      expect(t2Row.tags, 'Office');
+      expect((await (db.select(db.tags)..where((t) => t.id.equals(subId))).getSingle()).parent, 'Office');
+
+      // Merging Urgent into existing target tag Office tombstones Urgent and collapses duplicates.
+      final mergeRes = await renameTag(writer, subId, 'office');
+      expect(mergeRes?.mergedIntoId, workId);
+      expect((await (db.select(db.tags)..where((t) => t.id.equals(subId))).getSingle()).deleted, isTrue);
+    });
+
+    test('setTagParent rejects cycles and tagTree indents children while keeping orphans reachable', () async {
+      final a = await writer.insert('tags', {'name': 'Dev', 'sort_order': 1.0});
+      final b = await writer.insert('tags', {'name': 'Backend', 'sort_order': 2.0});
+      final orphan = await writer.insert('tags', {'name': 'Orphan', 'parent': 'Missing', 'sort_order': 3.0});
+
+      await setTagParent(writer, b, 'Dev');
+      // Self or descendant cannot be chosen as parent.
+      await setTagParent(writer, a, 'Backend');
+      await setTagParent(writer, a, 'Dev');
+
+      final rows = await db.select(db.tags).get();
+      expect(rows.firstWhere((r) => r.id == a).parent, isNull);
+      expect(tagSubtreeKeys(rows, 'Dev'), {'dev', 'backend'});
+
+      final tree = tagTree(rows);
+      expect(tree.map((e) => (e.tag.id, e.depth)), [(a, 0), (b, 1), (orphan, 0)]);
+    });
+
+    test('deleteTag tombstones the tag, strips it from tasks, and un-nests children', () async {
+      final parentId = await writer.insert('tags', {'name': 'Focus', 'sort_order': 1.0});
+      final childId = await writer.insert('tags', {'name': 'Deep', 'parent': 'Focus', 'sort_order': 2.0});
+      await addTaskTag(writer, taskId, 'Focus');
+      await addTaskTag(writer, taskId, 'home');
+
+      final changed = await deleteTag(writer, parentId);
+      expect(changed, 1);
+      expect((await (db.select(db.tags)..where((t) => t.id.equals(parentId))).getSingle()).deleted, isTrue);
+      expect((await (db.select(db.tags)..where((t) => t.id.equals(childId))).getSingle()).parent, isNull);
+      expect((await task()).tags, 'home');
+    });
+
+    test('tasksForTag returns only open non-deleted tasks carrying that tag', () async {
+      await writer.update('tasks', taskId, {'tags': 'focus'});
+      final done = await writer.insert('tasks', {'list_id': 'inbox', 'title': 'Done', 'tags': 'Focus', 'status': 2});
+      final trashed = await writer.insert('tasks', {'list_id': 'inbox', 'title': 'Gone', 'tags': 'Focus'});
+      await writer.delete('tasks', trashed);
+      final other = await writer.insert('tasks', {'list_id': 'inbox', 'title': 'Other', 'tags': 'home'});
+      final all = await db.select(db.tasks).get();
+      final hit = tasksForTag(all, 'FOCUS').map((t) => t.id).toList();
+      expect(hit, [taskId]);
+      expect(hit, isNot(containsAll([done, trashed, other])));
+    });
   });
 }

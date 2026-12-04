@@ -40,6 +40,7 @@ Future<void> openQuickAdd(Ref ref, DesktopShell shell) async {
   await shell.showWindow();
   ref.read(navigatorKeyProvider).currentState?.popUntil((route) => route.isFirst);
   if (ref.read(selectedSmartListProvider) != null) ref.read(selectedSmartListProvider.notifier).select(null);
+  if (ref.read(selectedTagIdProvider) != null) ref.read(selectedTagIdProvider.notifier).select(null);
   ref.read(quickAddRequestProvider.notifier).request();
 }
 
