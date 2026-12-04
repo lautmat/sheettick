@@ -10,6 +10,8 @@ enum TaskOrder {
   due('due', 'Due date'),
   priority('priority', 'Priority'),
   created('created', 'Created'),
+  modified('modified', 'Modified'),
+  tag('tag', 'Tag'),
   title('title', 'Title');
 
   const TaskOrder(this.value, this.label);
@@ -44,10 +46,15 @@ enum TaskGroup {
 /// - Due date: earliest first; tasks with no due last.
 /// - Priority: high first.
 /// - Created: newest first.
+/// - Modified: most recently updated first.
+/// - Tag: A to Z ignoring case by the task's sorted tags; tasks with no tag last.
 /// - Title: A to Z, ignoring case.
 List<Task> sortTasks(List<Task> tasks, TaskOrder order, {String? zone}) {
   if (order == TaskOrder.manual) return List.of(tasks);
   final dates = order == TaskOrder.due ? {for (final t in tasks) t.id: smartListDate(t, zone)} : const <String, DateTime?>{};
+  final tagsById = order == TaskOrder.tag
+      ? {for (final t in tasks) t.id: (parseTags(t.tags).map((s) => s.toLowerCase()).toList()..sort())}
+      : const <String, List<String>>{};
   int compare(Task a, Task b) {
     final byStatus = _statusRank(a.status).compareTo(_statusRank(b.status));
     if (byStatus != 0) return byStatus;
@@ -55,6 +62,8 @@ List<Task> sortTasks(List<Task> tasks, TaskOrder order, {String? zone}) {
       TaskOrder.due => _byDate(dates[a.id], dates[b.id]),
       TaskOrder.priority => Priority.of(b.priority).value.compareTo(Priority.of(a.priority).value),
       TaskOrder.created => b.createdAt.compareTo(a.createdAt),
+      TaskOrder.modified => b.updatedAt.compareTo(a.updatedAt),
+      TaskOrder.tag => _byTags(tagsById[a.id]!, tagsById[b.id]!),
       TaskOrder.title => a.title.toLowerCase().compareTo(b.title.toLowerCase()),
       TaskOrder.manual => 0,
     };
@@ -77,6 +86,18 @@ int _byDate(DateTime? a, DateTime? b) {
   if (a == null) return 1;
   if (b == null) return -1;
   return a.compareTo(b);
+}
+
+int _byTags(List<String> a, List<String> b) {
+  if (a.isEmpty && b.isEmpty) return 0;
+  if (a.isEmpty) return 1;
+  if (b.isEmpty) return -1;
+  final n = a.length < b.length ? a.length : b.length;
+  for (var i = 0; i < n; i++) {
+    final c = a[i].compareTo(b[i]);
+    if (c != 0) return c;
+  }
+  return a.length.compareTo(b.length);
 }
 
 /// A run of rows shown under one heading.
