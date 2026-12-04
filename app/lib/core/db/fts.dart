@@ -26,6 +26,30 @@ CREATE TRIGGER tasks_fts_au AFTER UPDATE OF id, title, content ON tasks BEGIN
 END''',
 ];
 
+/// Full-text search over checklist item titles, kept in sync with `checklist` by triggers.
+const checklistFtsStatements = <String>[
+  '''
+CREATE VIRTUAL TABLE checklist_fts USING fts5(
+  id UNINDEXED,
+  task_id UNINDEXED,
+  title,
+  tokenize = 'unicode61 remove_diacritics 2'
+)''',
+  '''
+CREATE TRIGGER checklist_fts_ai AFTER INSERT ON checklist BEGIN
+  INSERT INTO checklist_fts (id, task_id, title) VALUES (new.id, new.task_id, new.title);
+END''',
+  '''
+CREATE TRIGGER checklist_fts_ad AFTER DELETE ON checklist BEGIN
+  DELETE FROM checklist_fts WHERE id = old.id;
+END''',
+  '''
+CREATE TRIGGER checklist_fts_au AFTER UPDATE OF id, task_id, title ON checklist BEGIN
+  DELETE FROM checklist_fts WHERE id = old.id;
+  INSERT INTO checklist_fts (id, task_id, title) VALUES (new.id, new.task_id, new.title);
+END''',
+];
+
 final _hasWordChar = RegExp(r'[\p{L}\p{N}]', unicode: true);
 
 /// Turns free user text into a safe FTS5 query: every word becomes a quoted prefix term, so punctuation

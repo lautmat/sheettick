@@ -56,21 +56,24 @@ class AppDatabase extends _$AppDatabase {
   factory AppDatabase.open() => AppDatabase(driftDatabase(name: 'sheettick'));
 
   @override
-  int get schemaVersion => 2;
+  int get schemaVersion => 3;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
     onCreate: (m) async {
       await m.createAll();
-      for (final sql in ftsStatements) {
+      for (final sql in [...ftsStatements, ...checklistFtsStatements]) {
         await customStatement(sql);
       }
     },
-    // The FTS table and its triggers are created by hand in onCreate, so drift's generated migrations do not
+    // The FTS tables and their triggers are created by hand in onCreate, so drift's generated migrations do not
     // know about them. Fail loudly rather than let an upgraded install silently lack them: whoever raises
-    // schemaVersion must write the step, and re-run the relevant [ftsStatements] if they did not exist yet.
+    // schemaVersion must write the step, and re-run the relevant FTS statements if they did not exist yet.
     onUpgrade: (m, from, to) async {
-      if (from == 1 && to == 2) {
+      if (from < 1 || from > 3) {
+        throw UnsupportedError('No migration from schema $from to $to. Write one in AppDatabase.migration.');
+      }
+      if (from < 2) {
         await m.createTable(folders);
         await m.createTable(sections);
         await m.createTable(checklist);
@@ -78,9 +81,15 @@ class AppDatabase extends _$AppDatabase {
         // The next sync skips the Sheet while its modified time is unchanged. Forget it, so the first sync after
         // the upgrade pulls the four new tabs even if nobody has edited the Sheet since.
         await customStatement('DELETE FROM device_state WHERE key = ?', [DeviceStateKeys.lastDriveModifiedTime]);
-        return;
       }
-      throw UnsupportedError('No migration from schema $from to $to. Write one in AppDatabase.migration.');
+      if (from < 3) {
+        for (final sql in checklistFtsStatements) {
+          await customStatement(sql);
+        }
+        await customStatement(
+          'INSERT INTO checklist_fts (id, task_id, title) SELECT id, task_id, title FROM checklist',
+        );
+      }
     },
   );
 
@@ -115,17 +124,48 @@ class AppDatabase extends _$AppDatabase {
     return id;
   }
 
-  /// Live tasks (not tombstoned) whose title or content matches [text], best match first.
+  /// Live tasks (not tombstoned) whose title, notes, or live checklist item titles match [text], best match first.
   Future<List<Task>> searchTasks(String text, {int limit = 50}) async {
     final query = toFtsQuery(text);
     if (query == null) return const [];
     final rows = await customSelect(
-      'SELECT t.* FROM tasks_fts JOIN tasks t ON t.id = tasks_fts.id '
-      'WHERE tasks_fts MATCH ?1 AND t.deleted = 0 '
-      'ORDER BY tasks_fts.rank LIMIT ?2',
+      'SELECT t.* FROM ('
+      '  SELECT id, MIN(r) AS best_rank FROM ('
+      '    SELECT tasks_fts.id AS id, tasks_fts.rank AS r '
+      '    FROM tasks_fts JOIN tasks t ON t.id = tasks_fts.id '
+      '    WHERE tasks_fts MATCH ?1 AND t.deleted = 0 '
+      '    UNION ALL '
+      '    SELECT c.task_id AS id, checklist_fts.rank AS r '
+      '    FROM checklist_fts JOIN checklist c ON c.id = checklist_fts.id '
+      '    JOIN tasks t ON t.id = c.task_id '
+      '    WHERE checklist_fts MATCH ?1 AND c.deleted = 0 AND t.deleted = 0'
+      '  ) GROUP BY id ORDER BY best_rank LIMIT ?2'
+      ') ranked '
+      'JOIN tasks t ON t.id = ranked.id '
+      'ORDER BY ranked.best_rank',
       variables: [Variable.withString(query), Variable.withInt(limit)],
-      readsFrom: {tasks},
+      readsFrom: {tasks, checklist},
     ).get();
     return rows.map((r) => tasks.map(r.data)).toList();
+  }
+
+  /// For each task with a live checklist item matching [text], returns one matching checklist title.
+  Future<Map<String, String>> matchedChecklistTitles(String text) async {
+    final query = toFtsQuery(text);
+    if (query == null) return const {};
+    final rows = await customSelect(
+      'SELECT c.task_id AS task_id, c.title AS title '
+      'FROM checklist_fts JOIN checklist c ON c.id = checklist_fts.id '
+      'JOIN tasks t ON t.id = c.task_id '
+      'WHERE checklist_fts MATCH ?1 AND c.deleted = 0 AND t.deleted = 0 '
+      'ORDER BY checklist_fts.rank, c.sort_order',
+      variables: [Variable.withString(query)],
+      readsFrom: {checklist, tasks},
+    ).get();
+    final out = <String, String>{};
+    for (final r in rows) {
+      out.putIfAbsent(r.read<String>('task_id'), () => r.read<String>('title'));
+    }
+    return out;
   }
 }
