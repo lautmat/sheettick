@@ -4,13 +4,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/db/database.dart';
 import '../../core/providers.dart';
 import '../../core/tasks/task_bulk.dart';
-import '../../core/tasks/task_completion.dart';
 import '../../core/tasks/task_postpone.dart';
 import '../../core/tasks/task_skip.dart';
 import '../../core/tasks/task_status.dart';
 import '../common/local_edit.dart';
 import '../common/undo.dart';
 import 'checklist_section.dart';
+import 'complete_task.dart';
 import 'notes_field.dart';
 import 'postpone_action.dart';
 import 'skip_action.dart';
@@ -96,23 +96,12 @@ class _TaskDetailScreenState extends ConsumerState<TaskDetailScreen> {
     }
   }
 
-  /// Saves the edits first, so none are lost, then sets the status. The page stays open to show the change.
+  /// Saves the edits first, then sets the status. The page stays open to show the change.
   Future<void> _setStatus(TaskStatus status) async {
     await _saveEdits();
     final task = ref.read(taskProvider(_id)).value ?? widget.task;
-    final zone = await ref.read(deviceZoneProvider.future);
-    // Finishing a repeating task also creates its next round, which undoing tombstones again.
-    await changeWithUndo<String?>(
-      ref,
-      switch (status) {
-        TaskStatus.completed => 'Task completed',
-        TaskStatus.wontDo => "Marked Won't Do",
-        TaskStatus.open => 'Task reopened',
-      },
-      [(tab: 'tasks', id: task.id)],
-      (writer) => setTaskStatus(writer, task, status, now: DateTime.now(), zone: zone),
-      created: (next) => [if (next != null) (tab: 'tasks', id: next)],
-    );
+    if (!mounted) return;
+    await setStatusWithSubtasks(context, ref, task, status);
   }
 
   /// Saves the edits first, then moves a repeating task to its next occurrence.
