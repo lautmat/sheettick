@@ -185,10 +185,12 @@ void main() {
     await unmount(tester);
   });
 
-  testWidgets('delete a list: it is tombstoned and its tasks move to the Inbox', (tester) async {
+  testWidgets('delete a list: it is tombstoned and its tasks move to the Inbox in order', (tester) async {
     final inbox = await seed(tester, 'lists', {'name': 'Inbox', 'is_inbox': true});
     final id = await seed(tester, 'lists', {'name': 'Errands'});
-    final taskId = await seed(tester, 'tasks', {'list_id': id, 'title': 'Buy stamps'});
+    // Seeded out of sort_order so the test checks that the list's order is kept when moving to the Inbox.
+    final secondId = await seed(tester, 'tasks', {'list_id': id, 'title': 'Mail letter', 'sort_order': 2.0});
+    final firstId = await seed(tester, 'tasks', {'list_id': id, 'title': 'Buy stamps', 'sort_order': 1.0});
     await tester.pumpWidget(app());
     await settle(tester);
 
@@ -199,9 +201,13 @@ void main() {
 
     expect((await listRow(tester, id)).deleted, isTrue);
     expect(find.byKey(Key('list-$id')), findsNothing);
-    final task = await onDb(tester, () => (db.select(db.tasks)..where((t) => t.id.equals(taskId))).getSingle());
-    expect(task.listId, inbox);
-    expect(task.deleted, isFalse);
+    final first = await onDb(tester, () => (db.select(db.tasks)..where((t) => t.id.equals(firstId))).getSingle());
+    final second = await onDb(tester, () => (db.select(db.tasks)..where((t) => t.id.equals(secondId))).getSingle());
+    expect(first.listId, inbox);
+    expect(second.listId, inbox);
+    expect(first.deleted, isFalse);
+    expect(second.deleted, isFalse);
+    expect(first.sortOrder, lessThan(second.sortOrder));
     await unmount(tester);
   });
 

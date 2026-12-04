@@ -293,11 +293,16 @@ Future<void> _deleteList(BuildContext context, WidgetRef ref, TaskList list) asy
   if (ref.read(selectedListIdProvider) == list.id) ref.read(selectedListIdProvider.notifier).select(null);
   final writer = await ref.read(localWriterProvider.future);
   final tasks = await writer.store.rowsById('tasks');
-  final ids = [
+  final moving = [
     for (final t in tasks.values)
-      if (t.fields['list_id'] == list.id && t.fields['deleted'] != true) t.id,
-  ];
-  await moveTasksToListEnd(writer, ids, inbox.id);
+      if (t.fields['list_id'] == list.id && t.fields['deleted'] != true) t,
+  ]..sort((a, b) {
+    final byOrder = ((a.fields['sort_order'] as num?)?.toDouble() ?? 0).compareTo(
+      (b.fields['sort_order'] as num?)?.toDouble() ?? 0,
+    );
+    return byOrder != 0 ? byOrder : '${a.fields['created_at']}'.compareTo('${b.fields['created_at']}');
+  });
+  await moveTasksToListEnd(writer, [for (final t in moving) t.id], inbox.id);
   await writer.delete('lists', list.id);
   ref.read(syncControllerProvider.notifier).requestSoon();
 }
