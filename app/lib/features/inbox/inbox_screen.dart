@@ -20,7 +20,6 @@ import '../../core/tasks/task_pin.dart';
 import '../../core/tasks/task_postpone.dart';
 import '../../core/tasks/task_skip.dart';
 import '../../core/tasks/task_status.dart';
-import '../../core/tasks/task_tree.dart';
 import '../../core/undo/undo.dart';
 import '../common/local_edit.dart';
 import '../common/theme.dart';
@@ -30,6 +29,7 @@ import '../desktop/desktop_providers.dart';
 import '../lists/lists_providers.dart';
 import '../reminders/daily_alert_dialog.dart';
 import 'background_sync_status.dart';
+import 'list_rows.dart';
 import 'quick_add_chips.dart';
 import '../lists/lists_sidebar.dart';
 import '../lists/sort_group_dialog.dart';
@@ -353,10 +353,8 @@ class _InboxBody extends ConsumerWidget {
                       ],
                     )
                   : DragAutoScroll(
-                      builder: (context, controller) => ListView(
-                        controller: controller,
-                        physics: const AlwaysScrollableScrollPhysics(),
-                        children: _rows(
+                      builder: (context, controller) {
+                        final rows = buildListRows(
                           sortTasks(items, TaskOrder.of(list.orderBy), zone: zone),
                           sections,
                           listId: list.id,
@@ -365,8 +363,14 @@ class _InboxBody extends ConsumerWidget {
                           zone: zone,
                           listNames: listNames,
                           completedCollapsed: completedCollapsed,
-                        ),
-                      ),
+                        );
+                        return ListView.builder(
+                          controller: controller,
+                          physics: const AlwaysScrollableScrollPhysics(),
+                          itemCount: rows.length,
+                          itemBuilder: (_, index) => _buildListRow(rows[index], zone),
+                        );
+                      },
                     ),
               loading: () => const Center(child: CircularProgressIndicator()),
               error: (e, _) => Center(child: Text('Could not read tasks: $e')),
@@ -456,24 +460,32 @@ class _SmartBody extends ConsumerWidget {
                   ),
                 ],
               )
-            : ListView(
-                physics: const AlwaysScrollableScrollPhysics(),
-                children: [
-                  if (smart == SmartList.today) _OverdueBar(tasks: [for (final t in items) if (isOverdueTask(t, now: DateTime.now(), zone: zone)) t]),
-                  for (final t in items)
-                    if (smart == SmartList.trash)
-                      _TrashTile(key: ValueKey(t.id), task: t)
-                    else if (t.status == TaskStatus.open.value)
-                      // No order to change here, but a row can be dragged to the sidebar.
-                      TaskDragShell(
-                        key: ValueKey(t.id),
-                        task: t,
-                        depth: 0,
-                        child: _TaskTile(task: t, menu: false, showList: true, shellHoldsPress: true),
-                      )
-                    else
-                      _TaskTile(key: ValueKey(t.id), task: t, menu: false, showList: true),
-                ],
+            : Builder(
+                builder: (_) {
+                  final overdue = smart == SmartList.today
+                      ? [for (final t in items) if (isOverdueTask(t, now: DateTime.now(), zone: zone)) t]
+                      : const <Task>[];
+                  final hasOverdue = overdue.isNotEmpty;
+                  return ListView.builder(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    itemCount: items.length + (hasOverdue ? 1 : 0),
+                    itemBuilder: (_, index) {
+                      if (hasOverdue && index == 0) return _OverdueBar(tasks: overdue);
+                      final t = items[index - (hasOverdue ? 1 : 0)];
+                      if (smart == SmartList.trash) return _TrashTile(key: ValueKey(t.id), task: t);
+                      if (t.status == TaskStatus.open.value) {
+                        // No order to change here, but a row can be dragged to the sidebar.
+                        return TaskDragShell(
+                          key: ValueKey(t.id),
+                          task: t,
+                          depth: 0,
+                          child: _TaskTile(task: t, menu: false, showList: true, shellHoldsPress: true),
+                        );
+                      }
+                      return _TaskTile(key: ValueKey(t.id), task: t, menu: false, showList: true);
+                    },
+                  );
+                },
               ),
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (e, _) => Center(child: Text('Could not read tasks: $e')),
@@ -535,214 +547,75 @@ class _TrashTile extends ConsumerWidget {
   }
 }
 
-/// The rows of a list: the tasks outside any section first, then each section's heading and, unless it is
-/// folded, its tasks. A subtask is shown under its top-level task, in that task's section.
-///
-/// Tasks can be dragged; with [manual] (the list is in its own order) they can also be dropped before another. A heading,
-/// "No section" above the first heading and the end of the list take dropped tasks whatever the order. Grouped by due
-/// date, the Today, Tomorrow and No date groups take dropped tasks and date them.
-List<Widget> _rows(
-  List<Task> items,
-  List<Section> sections, {
-  required String listId,
-  bool manual = true,
-  TaskGroup group = TaskGroup.none,
-  String? zone,
-  Map<String, String> listNames = const {},
-  bool completedCollapsed = false,
-}) {
-  final known = {for (final s in sections) s.id};
-  // Each block is a top-level task followed by the subtasks under it.
-  final blocks = <List<({Task item, int depth})>>[];
-  for (final row in arrangeTree(items, idOf: (t) => t.id, parentOf: (t) => t.parentId)) {
-    if (row.depth == 0) {
-      blocks.add([row]);
-    } else {
-      blocks.last.add(row);
-    }
-  }
-  // A block whose top-level task is completed, subtasks and all, is shown under "Completed" at the foot of the list.
-  // A subtask still open under an open task stays with it, checked or not.
-  bool isDone(List<({Task item, int depth})> block) => block.first.item.status == TaskStatus.completed.value;
-  // Pinned tasks come first whatever the sort, the sections or the grouping, and are left out of what follows.
-  final pinned = [for (final b in blocks) if (showsPinned(b.first.item)) b];
-  final open = [for (final b in blocks) if (!isDone(b) && !showsPinned(b.first.item)) b];
-  // A pinned task has no place among the others until it is unpinned, so nothing is dropped before it. It can still be
-  // dragged to a day, a section or another list.
-  final head = <Widget>[
-    if (pinned.isNotEmpty) _PinnedHeader(count: pinned.length),
-    for (final block in pinned)
-      for (final row in block)
-        TaskDragShell(
-          key: ValueKey(row.item.id),
-          task: row.item,
-          depth: row.depth,
-          child: _TaskTile(
-            task: row.item,
-            depth: row.depth,
-            section: known.contains(block.first.item.sectionId) ? block.first.item.sectionId : null,
-            menu: group == TaskGroup.none,
-            shellHoldsPress: row.depth == 0,
-          ),
-        ),
-  ];
-  final done = [for (final b in blocks) if (isDone(b)) b];
-
-  if (group != TaskGroup.none) {
-    // Grouped, the list is shown by group instead of by section, and a task has no place to be moved or indented to.
-    final groups = groupRows(
-      [for (final b in open) ...b],
-      group,
-      now: DateTime.now(),
-      zone: zone,
-      listNames: listNames,
-    );
-    // Grouped by due date, the groups that stand for one day (or for none) take dropped tasks, heading and rows alike.
-    final days = group == TaskGroup.due
-        ? const [PostponeTarget.today, PostponeTarget.tomorrow, PostponeTarget.noDate]
-        : const <PostponeTarget>[];
-    Widget onDay(String label, Key key, Widget child) {
-      final day = days.where((d) => d.label == label).firstOrNull;
-      return day == null ? KeyedSubtree(key: key, child: child) : DayDropTarget(key: key, target: day, child: child);
-    }
-
-    return [
-      ...head,
-      for (final g in groups) ...[
-        onDay(g.label, ValueKey('header/${g.label}'), _GroupHeader(label: g.label, count: g.rows.where((r) => r.depth == 0).length)),
-        for (final row in g.rows)
-          onDay(
-            g.label,
-            ValueKey('${g.label}/${row.item.id}'),
-            TaskDragShell(
-              task: row.item,
-              depth: row.depth,
-              child: _TaskTile(task: row.item, depth: row.depth, menu: false, shellHoldsPress: row.depth == 0),
-            ),
-          ),
-      ],
-      // A day with no tasks has no heading, so it gets a drop spot while something is dragged.
-      for (final day in days)
-        if (!groups.any((g) => g.label == day.label))
-          DropRow(
-            key: Key('dropDay-${day.name}'),
-            label: day.label,
-            accepts: (dragged) => dayAccepts(dragged, day, zone),
-            onDrop: (ref, dragged) => dropTasksOnDay(ref, dragged, day),
-          ),
-      ..._completedRows(done, known: known, collapsed: completedCollapsed, menu: false),
-    ];
-  }
-  bool inSection(List<({Task item, int depth})> block, String id) => block.first.item.sectionId == id;
-
-  final shown = <Object>[
-    for (final b in open)
-      if (!known.contains(b.first.item.sectionId)) ...b,
-  ];
-  for (final s in sections) {
-    shown.add(s);
-    if (!s.collapsed) {
-      for (final b in open.where((b) => inSection(b, s.id))) {
-        shown.addAll(b);
-      }
-    }
-  }
-
-  final widgets = <Widget>[...head];
-  // The task shown just above the next row: indenting a task puts it under that one. A heading breaks the chain.
-  String? above;
-  // The section the rows are shown in, null above the first heading.
-  String? section;
-  String? firstIn(String? sectionId) {
-    for (final b in blocks) {
-      final task = b.first.item;
-      if (showsPinned(task)) continue;
-      if ((known.contains(task.sectionId) ? task.sectionId : null) == sectionId) return task.id;
-    }
-    return null;
-  }
-
-  if (sections.isNotEmpty) {
-    // Shown only while a task is dragged: the way out of every section, to the top of the unsectioned tasks.
-    widgets.add(
-      DropRow(
+/// Builds one row widget from a [ListRow] descriptor on demand for [ListView.builder].
+Widget _buildListRow(ListRow row, String? zone) {
+  switch (row) {
+    case PinnedHeaderRow(:final count):
+      return _PinnedHeader(count: count);
+    case GroupHeaderRow(:final label, :final count, :final dayTarget):
+      final header = _GroupHeader(label: label, count: count);
+      final key = ValueKey('header/$label');
+      return dayTarget == null ? KeyedSubtree(key: key, child: header) : DayDropTarget(key: key, target: dayTarget, child: header);
+    case DayDropRow(:final day):
+      return DropRow(
+        key: Key('dropDay-${day.name}'),
+        label: day.label,
+        accepts: (dragged) => dayAccepts(dragged, day, zone),
+        onDrop: (ref, dragged) => dropTasksOnDay(ref, dragged, day),
+      );
+    case NoSectionDropRow(:final listId, :final firstUnsectionedId):
+      return DropRow(
         key: const Key('dropNoSection'),
         label: 'No section',
         accepts: (_) => true,
-        onDrop: (ref, dragged) => dropTasks(ref, dragged, listId: listId, beforeId: firstIn(null)),
-      ),
-    );
-  }
-  for (final entry in shown) {
-    if (entry is Section) {
-      above = null;
-      section = entry.id;
-      final count = open.where((b) => inSection(b, entry.id)).fold(0, (n, b) => n + b.length);
-      widgets.add(SectionHeader(section: entry, count: count, firstTaskId: firstIn(entry.id)));
-    } else {
-      final row = entry as ({Task item, int depth});
-      widgets.add(
-        TaskDragShell(
-          key: ValueKey(row.item.id),
-          task: row.item,
-          depth: row.depth,
-          listId: listId,
-          section: section,
-          reorder: manual,
-          // A top-level row's long press belongs to the drag shell.
-          child: _TaskTile(task: row.item, depth: row.depth, above: above, section: section, shellHoldsPress: row.depth == 0),
-        ),
+        onDrop: (ref, dragged) => dropTasks(ref, dragged, listId: listId, beforeId: firstUnsectionedId),
       );
-      above = row.item.id;
-    }
-  }
-  // Shown only while a task is dragged: the end of the last section, or of the list when it has none.
-  widgets.add(
-    DropRow(
-      key: const Key('dropEnd'),
-      label: sections.isEmpty ? 'End of the list' : 'End of ${sections.last.name}',
-      accepts: (_) => true,
-      onDrop: (ref, dragged) =>
-          dropTasks(ref, dragged, listId: listId, sectionId: sections.isEmpty ? null : sections.last.id),
-    ),
-  );
-  widgets.addAll(_completedRows(done, known: known, collapsed: completedCollapsed));
-  return widgets;
-}
-
-/// The "Completed" heading at the foot of a list, and under it the completed tasks unless it is folded. A completed task
-/// is not dragged: it has no place among the open tasks, so it is brought back by unticking it.
-///
-/// A task keeps its top-level task's section, so Indent and Outdent in its menu leave it where it was.
-List<Widget> _completedRows(
-  List<List<({Task item, int depth})>> done, {
-  required Set<String> known,
-  required bool collapsed,
-  bool menu = true,
-}) {
-  if (done.isEmpty) return const [];
-  final widgets = <Widget>[_CompletedHeader(count: done.length, collapsed: collapsed)];
-  if (collapsed) return widgets;
-  // What a subtask can be indented under is the row above it. The heading breaks the chain.
-  String? above;
-  for (final block in done) {
-    final sectionId = block.first.item.sectionId;
-    final section = known.contains(sectionId) ? sectionId : null;
-    for (final row in block) {
-      widgets.add(
-        _TaskTile(
-          key: ValueKey('completed/${row.item.id}'),
-          task: row.item,
-          depth: row.depth,
-          above: above,
-          section: section,
-          menu: menu,
-        ),
+    case EndDropRow(:final listId, :final label, :final sectionId):
+      return DropRow(
+        key: const Key('dropEnd'),
+        label: label,
+        accepts: (_) => true,
+        onDrop: (ref, dragged) => dropTasks(ref, dragged, listId: listId, sectionId: sectionId),
       );
-      above = row.item.id;
-    }
+    case SectionHeaderRow(:final section, :final count, :final firstTaskId):
+      return SectionHeader(section: section, count: count, firstTaskId: firstTaskId);
+    case CompletedHeaderRow(:final count, :final collapsed):
+      return _CompletedHeader(count: count, collapsed: collapsed);
+    case TaskRow(
+      :final task,
+      :final depth,
+      :final above,
+      :final section,
+      :final menu,
+      :final draggable,
+      :final listId,
+      :final reorder,
+      :final dayTarget,
+      :final keyPrefix,
+    ):
+      final key = ValueKey('$keyPrefix${task.id}');
+      final tile = _TaskTile(
+        task: task,
+        depth: depth,
+        above: above,
+        section: section,
+        menu: menu,
+        shellHoldsPress: draggable && depth == 0,
+      );
+      if (!draggable) return KeyedSubtree(key: key, child: tile);
+      final shell = TaskDragShell(
+        key: dayTarget == null && keyPrefix.isEmpty ? key : null,
+        task: task,
+        depth: depth,
+        listId: listId,
+        section: section,
+        reorder: reorder,
+        child: tile,
+      );
+      if (dayTarget != null) return DayDropTarget(key: key, target: dayTarget, child: shell);
+      if (keyPrefix.isNotEmpty) return KeyedSubtree(key: key, child: shell);
+      return shell;
   }
-  return widgets;
 }
 
 /// The heading at the foot of a list over its completed tasks, with how many there are. Tapping it folds or unfolds them,
