@@ -816,7 +816,7 @@ class _TaskTile extends ConsumerWidget {
     final primary = Theme.of(context).colorScheme.primary;
     final details = TaskRowDetails(
       taskId: task.id,
-      date: headline == null ? null : headlineText(context, headline),
+      date: headline == null ? null : headlineText(context, headline, durationMin: task.durationMin),
       dateColor: overdue ? Theme.of(context).colorScheme.error : null,
       checklist: checklist,
       subtasks: subtasks,

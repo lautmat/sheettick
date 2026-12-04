@@ -214,4 +214,29 @@ void main() {
       expect(TaskDates(due: w(2026, 11, 7, 10, 31), zone: zone).headline(now)!.overdue, isFalse);
     });
   });
+
+  group('duration and time zones', () {
+    test('durationFromWallTimes computes minutes and wraps past midnight', () {
+      expect(durationFromWallTimes(9, 0, 10, 30), 90);
+      expect(durationFromWallTimes(23, 30, 0, 15), 45);
+      expect(durationFromWallTimes(9, 0, 9, 0), isNull);
+    });
+
+    test('formatDurationMin formats minutes and hours compactly', () {
+      expect(formatDurationMin(15), '15m');
+      expect(formatDurationMin(60), '1h');
+      expect(formatDurationMin(90), '1h 30m');
+    });
+
+    test('cleanTimeZone and withZone support fixed and floating timed tasks', () {
+      expect(cleanTimeZone('  Europe/Paris  '), 'Europe/Paris');
+      expect(cleanTimeZone('   '), isNull);
+      final fixed = TaskDates(due: w(2026, 11, 7, 9), zone: 'Europe/Paris');
+      final floating = fixed.withZone(null);
+      expect(floating.zone, isNull);
+      expect(floating.toFields()['tz'], isNull);
+      expect(floating.withZone('America/New_York').toFields()['tz'], 'America/New_York');
+      expect(knownTimeZones(), containsAll(['America/New_York', 'Europe/Paris', 'Asia/Tokyo']));
+    });
+  });
 }
