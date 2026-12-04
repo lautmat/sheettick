@@ -73,6 +73,7 @@ final class TaskRow extends ListRow {
     this.reorder = false,
     this.dayTarget,
     this.keyPrefix = '',
+    this.collapsed = false,
   });
 
   final Task task;
@@ -85,6 +86,7 @@ final class TaskRow extends ListRow {
   final bool reorder;
   final PostponeTarget? dayTarget;
   final String keyPrefix;
+  final bool collapsed;
 }
 
 /// Builds the flat row descriptors for a list: pinned tasks first, then unsectioned tasks and sections (or groups when
@@ -98,6 +100,7 @@ List<ListRow> buildListRows(
   String? zone,
   Map<String, String> listNames = const {},
   bool completedCollapsed = false,
+  Set<String> collapsedParents = const {},
   DateTime? now,
 }) {
   final known = {for (final s in sections) s.id};
@@ -116,19 +119,20 @@ List<ListRow> buildListRows(
   final head = <ListRow>[
     if (pinned.isNotEmpty) PinnedHeaderRow(pinned.length),
     for (final block in pinned)
-      for (final row in block)
+      for (final row in _visibleBlock(block, collapsedParents))
         TaskRow(
           task: row.item,
           depth: row.depth,
           section: known.contains(block.first.item.sectionId) ? block.first.item.sectionId : null,
           menu: group == TaskGroup.none,
+          collapsed: collapsedParents.contains(row.item.id),
         ),
   ];
   final done = [for (final b in blocks) if (isDone(b)) b];
 
   if (group != TaskGroup.none) {
     final groups = groupRows(
-      [for (final b in open) ...b],
+      [for (final b in open) ..._visibleBlock(b, collapsedParents)],
       group,
       now: now ?? DateTime.now(),
       zone: zone,
@@ -154,24 +158,25 @@ List<ListRow> buildListRows(
             menu: false,
             dayTarget: targetOf(g.label),
             keyPrefix: '${g.label}/',
+            collapsed: collapsedParents.contains(row.item.id),
           ),
       ],
       for (final day in days)
         if (!groups.any((g) => g.label == day.label)) DayDropRow(day),
-      ..._completedRows(done, known: known, collapsed: completedCollapsed, menu: false),
+      ..._completedRows(done, known: known, collapsed: completedCollapsed, collapsedParents: collapsedParents, menu: false),
     ];
   }
 
   bool inSection(List<({Task item, int depth})> block, String id) => block.first.item.sectionId == id;
   final shown = <Object>[
     for (final b in open)
-      if (!known.contains(b.first.item.sectionId)) ...b,
+      if (!known.contains(b.first.item.sectionId)) ..._visibleBlock(b, collapsedParents),
   ];
   for (final s in sections) {
     shown.add(s);
     if (!s.collapsed) {
       for (final b in open.where((b) => inSection(b, s.id))) {
-        shown.addAll(b);
+        shown.addAll(_visibleBlock(b, collapsedParents));
       }
     }
   }
@@ -207,6 +212,7 @@ List<ListRow> buildListRows(
           section: section,
           listId: listId,
           reorder: manual,
+          collapsed: collapsedParents.contains(row.item.id),
         ),
       );
       above = row.item.id;
@@ -219,14 +225,31 @@ List<ListRow> buildListRows(
       sectionId: sections.isEmpty ? null : sections.last.id,
     ),
   );
-  rows.addAll(_completedRows(done, known: known, collapsed: completedCollapsed));
+  rows.addAll(_completedRows(done, known: known, collapsed: completedCollapsed, collapsedParents: collapsedParents));
   return rows;
+}
+
+List<({Task item, int depth})> _visibleBlock(
+  List<({Task item, int depth})> block,
+  Set<String> collapsedParents,
+) {
+  if (collapsedParents.isEmpty || block.length == 1) return block;
+  final visible = <({Task item, int depth})>[];
+  int? skipBelow;
+  for (final row in block) {
+    if (skipBelow != null && row.depth > skipBelow) continue;
+    skipBelow = null;
+    visible.add(row);
+    if (collapsedParents.contains(row.item.id)) skipBelow = row.depth;
+  }
+  return visible;
 }
 
 List<ListRow> _completedRows(
   List<List<({Task item, int depth})>> done, {
   required Set<String> known,
   required bool collapsed,
+  Set<String> collapsedParents = const {},
   bool menu = true,
 }) {
   if (done.isEmpty) return const [];
@@ -236,7 +259,7 @@ List<ListRow> _completedRows(
   for (final block in done) {
     final sectionId = block.first.item.sectionId;
     final section = known.contains(sectionId) ? sectionId : null;
-    for (final row in block) {
+    for (final row in _visibleBlock(block, collapsedParents)) {
       rows.add(
         TaskRow(
           task: row.item,
@@ -246,6 +269,7 @@ List<ListRow> _completedRows(
           menu: menu,
           draggable: false,
           keyPrefix: 'completed/',
+          collapsed: collapsedParents.contains(row.item.id),
         ),
       );
       above = row.item.id;

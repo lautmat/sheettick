@@ -13,9 +13,9 @@ final checklistProgressProvider = StreamProvider<Map<String, ChecklistProgress>>
   return query.watch().map(checklistProgress);
 });
 
-/// The number of subtasks of every task that has any.
-final subtaskCountsProvider = Provider<Map<String, int>>(
-  (ref) => subtaskCounts(ref.watch(allTasksProvider).value ?? const []),
+/// The progress of subtasks of every task that has any.
+final subtaskProgressProvider = Provider<Map<String, SubtaskProgress>>(
+  (ref) => subtaskProgress(ref.watch(allTasksProvider).value ?? const []),
 );
 
 /// What a task row says under its title, on one line: the date, then the checklist progress, the number of subtasks,
@@ -30,7 +30,7 @@ class TaskRowDetails extends StatelessWidget {
     this.date,
     this.dateColor,
     this.checklist,
-    this.subtasks = 0,
+    this.subtasks,
     this.reminder = false,
     this.repeats = false,
     this.note = false,
@@ -47,7 +47,7 @@ class TaskRowDetails extends StatelessWidget {
   final Color? dateColor;
 
   final ChecklistProgress? checklist;
-  final int subtasks;
+  final SubtaskProgress? subtasks;
   final bool reminder;
   final bool repeats;
   final bool note;
@@ -58,7 +58,7 @@ class TaskRowDetails extends StatelessWidget {
   bool get isEmpty => date == null && !_hasRest;
 
   bool get _hasRest =>
-      checklist != null || subtasks > 0 || reminder || repeats || note || listName != null || tags.isNotEmpty;
+      checklist != null || (subtasks != null && subtasks!.total > 0) || reminder || repeats || note || listName != null || tags.isNotEmpty;
 
   @override
   Widget build(BuildContext context) {
@@ -69,7 +69,8 @@ class TaskRowDetails extends StatelessWidget {
     );
     final parts = <List<InlineSpan>>[
       if (checklist case final c?) [mark(Icons.checklist, 'Checklist'), TextSpan(text: ' ${c.done}/${c.total}')],
-      if (subtasks > 0) [mark(Icons.account_tree_outlined, 'Subtasks'), TextSpan(text: ' $subtasks')],
+      if (subtasks case final s? when s.total > 0)
+        [mark(Icons.account_tree_outlined, 'Subtasks'), TextSpan(text: ' ${s.done}/${s.total}')],
       if (reminder) [mark(Icons.alarm, 'Has a reminder')],
       if (repeats) [mark(Icons.repeat, 'Repeats')],
       if (note) [mark(Icons.notes, 'Has a note')],

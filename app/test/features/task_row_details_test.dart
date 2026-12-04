@@ -107,7 +107,7 @@ void main() {
     await start(tester);
 
     expect(find.byKey(Key('taskDue-$full')), findsOneWidget);
-    expect(details(tester, full), matches(RegExp(r'^2/5\s+2$')), reason: 'the checklist, then the two subtasks');
+    expect(details(tester, full), matches(RegExp(r'^2/5\s+1/2$')), reason: 'the checklist, then the subtask progress');
     for (final icon in marks) {
       expect(onRow(full, icon), findsOneWidget, reason: '$icon');
       expect(onRow(plain, icon), findsNothing, reason: '$icon');

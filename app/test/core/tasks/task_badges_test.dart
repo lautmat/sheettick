@@ -38,7 +38,7 @@ void main() {
     });
   });
 
-  test('subtask counts take open and completed children, not deleted or dropped ones', () async {
+  test('subtask progress takes open and completed children, not deleted or dropped ones', () async {
     final rows = [
       await task({'parent_id': 'p'}),
       await task({'parent_id': 'p', 'status': 2}),
@@ -49,7 +49,10 @@ void main() {
     final dropped = await task({'parent_id': 'p'});
     await writer.delete('tasks', dropped.id);
 
-    expect(subtaskCounts(await db.select(db.tasks).get()), {'p': 2, 'q': 1});
+    expect(subtaskProgress(await db.select(db.tasks).get()), {
+      'p': (done: 1, total: 2),
+      'q': (done: 0, total: 1),
+    });
     expect(rows, hasLength(5));
   });
 

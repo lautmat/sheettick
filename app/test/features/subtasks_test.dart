@@ -166,11 +166,71 @@ void main() {
     await settle(tester);
 
     await tester.tap(find.byType(Checkbox).first); // the parent
+    await animate(tester);
+    await tester.tap(find.text('Keep open'));
+    await animate(tester);
     await settle(tester);
 
     expect((await taskTitled(tester, 'Plan')).status, 2);
     expect(find.text('Pack'), findsOneWidget);
     expect(tester.getTopLeft(find.text('Pack')).dx, greaterThan(tester.getTopLeft(find.text('Plan')).dx));
+    await unmount(tester);
+  });
+
+  testWidgets('completing a parent with open subtasks can complete all of them and be undone', (tester) async {
+    final inbox = await seedInbox(tester);
+    final plan = await addTask(tester, inbox, 'Plan', 1);
+    final pack = await addTask(tester, inbox, 'Pack', 2);
+    await tester.runAsync(() => writer().update('tasks', pack, {'parent_id': plan}));
+    await tester.pumpWidget(app());
+    await settle(tester);
+
+    // Cancel leaves everything open.
+    await tester.tap(find.byType(Checkbox).first);
+    await animate(tester);
+    await tester.tap(find.text('Cancel'));
+    await animate(tester);
+    expect((await taskTitled(tester, 'Plan')).status, 0);
+    expect((await taskTitled(tester, 'Pack')).status, 0);
+
+    // Complete all completes both, and Undo reopens both.
+    await tester.tap(find.byType(Checkbox).first);
+    await animate(tester);
+    await tester.tap(find.text('Complete all'));
+    await animate(tester);
+    await settle(tester);
+    expect((await taskTitled(tester, 'Plan')).status, 2);
+    expect((await taskTitled(tester, 'Pack')).status, 2);
+
+    await tester.tap(find.text('Undo'));
+    await settle(tester);
+    expect((await taskTitled(tester, 'Plan')).status, 0);
+    expect((await taskTitled(tester, 'Pack')).status, 0);
+    await unmount(tester);
+  });
+
+  testWidgets('a parent can be collapsed and expanded, and the state stays on this device', (tester) async {
+    final inbox = await seedInbox(tester);
+    final plan = await addTask(tester, inbox, 'Plan', 1);
+    final pack = await addTask(tester, inbox, 'Pack', 2);
+    await tester.runAsync(() => writer().update('tasks', pack, {'parent_id': plan}));
+    await tester.pumpWidget(app());
+    await settle(tester);
+    expect(find.text('Pack'), findsOneWidget);
+
+    await tester.tap(find.byKey(Key('fold-$plan')));
+    await settle(tester);
+    expect(find.text('Pack'), findsNothing);
+
+    // A restart reads the folded parent state back from device_state.
+    await unmount(tester);
+    await tester.pumpWidget(app());
+    await settle(tester);
+    expect(find.text('Pack'), findsNothing);
+
+    await tester.tap(find.byKey(Key('fold-$plan')));
+    await settle(tester);
+    expect(find.text('Pack'), findsOneWidget);
     await unmount(tester);
   });
 

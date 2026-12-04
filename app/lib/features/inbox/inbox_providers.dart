@@ -37,3 +37,30 @@ class CompletedCollapsed extends AsyncNotifier<bool> {
 }
 
 final completedCollapsedProvider = AsyncNotifierProvider<CompletedCollapsed, bool>(CompletedCollapsed.new);
+
+/// Parent task ids whose subtasks are folded on this device, stored in `device_state` (never synced).
+class CollapsedParents extends AsyncNotifier<Set<String>> {
+  @override
+  Future<Set<String>> build() async {
+    final stored = await ref.watch(appDatabaseProvider).deviceStateWithPrefix(DeviceStateKeys.collapsedParentPrefix);
+    return {
+      for (final e in stored.entries)
+        if (e.value == 'true') e.key,
+    };
+  }
+
+  Future<void> toggle(String taskId) async {
+    final current = state.value ?? const <String>{};
+    final db = ref.read(appDatabaseProvider);
+    final key = '${DeviceStateKeys.collapsedParentPrefix}$taskId';
+    if (current.contains(taskId)) {
+      await db.deleteDeviceState([key]);
+      state = AsyncData({...current}..remove(taskId));
+    } else {
+      await db.setDeviceState(key, 'true');
+      state = AsyncData({...current, taskId});
+    }
+  }
+}
+
+final collapsedParentsProvider = AsyncNotifierProvider<CollapsedParents, Set<String>>(CollapsedParents.new);

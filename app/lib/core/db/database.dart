@@ -35,6 +35,10 @@ abstract final class DeviceStateKeys {
   /// Whether the Completed tasks at the foot of a list are folded away: `true` or `false` (see
   /// `features/inbox/inbox_providers.dart`). Not synced.
   static const completedCollapsed = 'completed_collapsed';
+
+  /// Prefix of the rows holding parent task ids whose subtasks are folded on this device (see
+  /// `features/inbox/inbox_providers.dart`). Not synced.
+  static const collapsedParentPrefix = 'collapsed_parent:';
 }
 
 /// Local SQLite database. The UI reads and writes only this; the sync engine reconciles it with the Sheet.

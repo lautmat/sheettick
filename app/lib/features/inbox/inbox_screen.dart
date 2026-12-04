@@ -12,7 +12,6 @@ import '../../core/tasks/quick_add_create.dart';
 import '../../core/tasks/smart_lists.dart';
 import '../../core/tasks/tags.dart';
 import '../../core/tasks/task_badges.dart';
-import '../../core/tasks/task_completion.dart';
 import '../../core/tasks/task_dates.dart';
 import '../../core/tasks/task_duplicate.dart';
 import '../../core/tasks/task_order.dart';
@@ -37,6 +36,7 @@ import '../search/search_screen.dart';
 import '../sections/sections_providers.dart';
 import '../sections/sections_widgets.dart';
 import '../smart/smart_providers.dart';
+import '../tasks/complete_task.dart';
 import '../tasks/date_labels.dart';
 import '../tasks/postpone_action.dart';
 import '../tasks/selection_bar.dart';
@@ -336,6 +336,7 @@ class _InboxBody extends ConsumerWidget {
     };
     final selecting = ref.watch(selectingProvider);
     final completedCollapsed = ref.watch(completedCollapsedProvider).value ?? false;
+    final collapsedParents = ref.watch(collapsedParentsProvider).value ?? const <String>{};
     return Column(
       children: [
         Expanded(
@@ -363,6 +364,7 @@ class _InboxBody extends ConsumerWidget {
                           zone: zone,
                           listNames: listNames,
                           completedCollapsed: completedCollapsed,
+                          collapsedParents: collapsedParents,
                         );
                         return ListView.builder(
                           controller: controller,
@@ -592,6 +594,7 @@ Widget _buildListRow(ListRow row, String? zone) {
       :final reorder,
       :final dayTarget,
       :final keyPrefix,
+      :final collapsed,
     ):
       final key = ValueKey('$keyPrefix${task.id}');
       final tile = _TaskTile(
@@ -601,6 +604,7 @@ Widget _buildListRow(ListRow row, String? zone) {
         section: section,
         menu: menu,
         shellHoldsPress: draggable && depth == 0,
+        collapsed: collapsed,
       );
       if (!draggable) return KeyedSubtree(key: key, child: tile);
       final shell = TaskDragShell(
@@ -651,12 +655,16 @@ class _TaskTile extends ConsumerWidget {
     this.menu = true,
     this.shellHoldsPress = false,
     this.showList = false,
+    this.collapsed = false,
   });
 
   final Task task;
 
   /// Whether the row names the task's list: in the smart lists, which gather tasks from every list.
   final bool showList;
+
+  /// Whether this parent row's subtasks are collapsed on this device.
+  final bool collapsed;
 
   /// Whether a [TaskDragShell] around the row can drag it. Then a long press is not the row's own: holding and moving
   /// drags, and holding and letting go selects (on a touch screen the shell does it, with a mouse see [MouseHold]).
@@ -677,18 +685,8 @@ class _TaskTile extends ConsumerWidget {
 
   bool get _done => task.status == TaskStatus.completed.value;
 
-  Future<void> _toggle(WidgetRef ref, bool done) async {
-    final zone = await ref.read(deviceZoneProvider.future);
-    // Finishing a repeating task also creates its next round, which undoing tombstones again.
-    await changeWithUndo<String?>(
-      ref,
-      done ? 'Task completed' : 'Task reopened',
-      [(tab: 'tasks', id: task.id)],
-      (writer) =>
-          setTaskStatus(writer, task, done ? TaskStatus.completed : TaskStatus.open, now: DateTime.now(), zone: zone),
-      created: (next) => [if (next != null) (tab: 'tasks', id: next)],
-    );
-  }
+  Future<void> _toggle(BuildContext context, WidgetRef ref, bool done) =>
+      setStatusWithSubtasks(context, ref, task, done ? TaskStatus.completed : TaskStatus.open);
 
   /// Makes this task a subtask of [parentId], or back to a top-level task when it is null. Its `section_id` is set to
   /// the section it is shown in, so an outdented task stays where it was rather than following a stale section.
@@ -757,7 +755,7 @@ class _TaskTile extends ConsumerWidget {
           )
         : null;
     final checklist = ref.watch(checklistProgressProvider.select((v) => v.value?[task.id]));
-    final subtasks = ref.watch(subtaskCountsProvider.select((counts) => counts[task.id] ?? 0));
+    final subtasks = ref.watch(subtaskProgressProvider.select((progress) => progress[task.id]));
     final actions = <PopupMenuEntry<String>>[
       if (canSkipOccurrence(task)) const PopupMenuItem(value: 'skip', child: Text('Skip this occurrence')),
       if (menu) ...[
@@ -809,7 +807,7 @@ class _TaskTile extends ConsumerWidget {
               key: Key('taskCheck-${task.id}'),
               value: _done,
               side: flag == null ? null : BorderSide(color: flag, width: 2),
-              onChanged: (v) => _toggle(ref, v ?? false),
+              onChanged: (v) => _toggle(context, ref, v ?? false),
             ),
       title: Text(
         task.title.isEmpty ? '(untitled)' : task.title,
@@ -826,11 +824,26 @@ class _TaskTile extends ConsumerWidget {
       onLongPress: selecting || shellHoldsPress ? null : () => selection.add(task.id),
       trailing: selecting
           ? null
-          : PopupMenuButton<String>(
-              key: Key('taskMenu-${task.id}'),
-              tooltip: 'Task options',
-              onSelected: (value) => _onMenu(context, ref, value),
-              itemBuilder: (_) => menuItems,
+          : Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (!showList && (subtasks?.total ?? 0) > 0)
+                  IconButton(
+                    key: Key('fold-${task.id}'),
+                    tooltip: collapsed ? 'Expand subtasks' : 'Collapse subtasks',
+                    visualDensity: VisualDensity.compact,
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                    icon: Icon(collapsed ? Icons.chevron_right : Icons.expand_more, size: 20),
+                    onPressed: () => ref.read(collapsedParentsProvider.notifier).toggle(task.id),
+                  ),
+                PopupMenuButton<String>(
+                  key: Key('taskMenu-${task.id}'),
+                  tooltip: 'Task options',
+                  onSelected: (value) => _onMenu(context, ref, value),
+                  itemBuilder: (_) => menuItems,
+                ),
+              ],
             ),
     );
     // Swipes are for a finger, on a row that is not being picked for a batch.
@@ -838,7 +851,7 @@ class _TaskTile extends ConsumerWidget {
     return TaskSwipe(
       task: task,
       done: _done,
-      onToggle: () => _toggle(ref, !_done),
+      onToggle: () => _toggle(context, ref, !_done),
       onChoose: () => _swipeChoose(context, ref, zone),
       child: tile,
     );
