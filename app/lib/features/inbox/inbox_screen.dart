@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/auth/auth_controller.dart';
@@ -595,6 +596,9 @@ Widget _buildListRow(ListRow row, String? zone) {
       :final dayTarget,
       :final keyPrefix,
       :final collapsed,
+      :final moveUpBeforeId,
+      :final canMoveDown,
+      :final moveDownBeforeId,
     ):
       final key = ValueKey('$keyPrefix${task.id}');
       final tile = _TaskTile(
@@ -602,6 +606,10 @@ Widget _buildListRow(ListRow row, String? zone) {
         depth: depth,
         above: above,
         section: section,
+        listId: listId,
+        moveUpBeforeId: moveUpBeforeId,
+        canMoveDown: canMoveDown,
+        moveDownBeforeId: moveDownBeforeId,
         menu: menu,
         shellHoldsPress: draggable && depth == 0,
         collapsed: collapsed,
@@ -652,6 +660,10 @@ class _TaskTile extends ConsumerWidget {
     this.depth = 0,
     this.above,
     this.section,
+    this.listId,
+    this.moveUpBeforeId,
+    this.canMoveDown = false,
+    this.moveDownBeforeId,
     this.menu = true,
     this.shellHoldsPress = false,
     this.showList = false,
@@ -682,6 +694,12 @@ class _TaskTile extends ConsumerWidget {
   /// The section the task is shown in, null when it is shown outside any section. A subtask is shown in its
   /// top-level task's section, whatever its own `section_id` says.
   final String? section;
+
+  /// The list this row is shown in (null in smart lists and grouped/completed rows without manual order).
+  final String? listId;
+  final String? moveUpBeforeId;
+  final bool canMoveDown;
+  final String? moveDownBeforeId;
 
   bool get _done => task.status == TaskStatus.completed.value;
 
@@ -846,14 +864,28 @@ class _TaskTile extends ConsumerWidget {
               ],
             ),
     );
+    final customActions = <CustomSemanticsAction, VoidCallback>{
+      if (!selecting && depth == 0 && listId != null && moveUpBeforeId != null)
+        const CustomSemanticsAction(label: 'Move up'): () =>
+            moveTaskTo(ref, task, listId: listId!, sectionId: section, beforeId: moveUpBeforeId),
+      if (!selecting && depth == 0 && listId != null && canMoveDown)
+        const CustomSemanticsAction(label: 'Move down'): () =>
+            moveTaskTo(ref, task, listId: listId!, sectionId: section, beforeId: moveDownBeforeId),
+      if (!selecting && depth == 0)
+        const CustomSemanticsAction(label: 'Move to list'): () => moveTaskToList(context, ref, task),
+    };
+    Widget row = tile;
+    if (customActions.isNotEmpty) {
+      row = Semantics(customSemanticsActions: customActions, child: row);
+    }
     // Swipes are for a finger, on a row that is not being picked for a batch.
-    if (selecting || !isTouchPlatform(context)) return tile;
+    if (selecting || !isTouchPlatform(context)) return row;
     return TaskSwipe(
       task: task,
       done: _done,
       onToggle: () => _toggle(context, ref, !_done),
       onChoose: () => _swipeChoose(context, ref, zone),
-      child: tile,
+      child: row,
     );
   }
 }
