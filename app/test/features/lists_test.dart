@@ -185,6 +185,26 @@ void main() {
     await unmount(tester);
   });
 
+  testWidgets('delete a list: it is tombstoned and its tasks move to the Inbox', (tester) async {
+    final inbox = await seed(tester, 'lists', {'name': 'Inbox', 'is_inbox': true});
+    final id = await seed(tester, 'lists', {'name': 'Errands'});
+    final taskId = await seed(tester, 'tasks', {'list_id': id, 'title': 'Buy stamps'});
+    await tester.pumpWidget(app());
+    await settle(tester);
+
+    await openListMenu(tester, id, 'Delete');
+    await tester.tap(find.widgetWithText(FilledButton, 'Delete'));
+    await animate(tester);
+    await settle(tester);
+
+    expect((await listRow(tester, id)).deleted, isTrue);
+    expect(find.byKey(Key('list-$id')), findsNothing);
+    final task = await onDb(tester, () => (db.select(db.tasks)..where((t) => t.id.equals(taskId))).getSingle());
+    expect(task.listId, inbox);
+    expect(task.deleted, isFalse);
+    await unmount(tester);
+  });
+
   testWidgets('rename a folder; deleting it tombstones it and its lists stay at the top level', (tester) async {
     await seed(tester, 'lists', {'name': 'Inbox', 'is_inbox': true});
     final folderId = await seed(tester, 'folders', {'name': 'Work'});
