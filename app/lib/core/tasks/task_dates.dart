@@ -111,6 +111,9 @@ class TaskDates {
   /// This with [due] set.
   TaskDates withDue(DateTime? due) => TaskDates(due: due, allDay: allDay, zone: zone);
 
+  /// This with [zone] set (null makes a timed due floating).
+  TaskDates withZone(String? zone) => TaskDates(due: due, allDay: allDay, zone: cleanTimeZone(zone));
+
   /// This as all-day dates (the time of day dropped) or as timed ones (a moment with no time gets [defaultHour]:00).
   TaskDates withAllDay(bool allDay, {int defaultHour = 9}) {
     if (allDay == this.allDay) return this;
@@ -234,4 +237,33 @@ String? _timed(DateTime? wall, tzdb.Location? zone) {
   final sign = minutes < 0 ? '-' : '+';
   final abs = minutes.abs();
   return '${_dayText(wall)}T${_two(wall.hour)}:${_two(wall.minute)}:00$sign${_two(abs ~/ 60)}:${_two(abs % 60)}';
+}
+
+/// Trimmed IANA time zone name, or null when empty.
+String? cleanTimeZone(String? tz) {
+  final trimmed = tz?.trim() ?? '';
+  return trimmed.isEmpty ? null : trimmed;
+}
+
+/// Every known IANA time zone name in alphabetical order.
+List<String> knownTimeZones() {
+  locationOf('UTC');
+  return tzdb.timeZoneDatabase.locations.keys.toList()..sort();
+}
+
+/// Duration in whole minutes from `(startHour, startMinute)` to `(endHour, endMinute)`. Wraps past midnight when the
+/// end time is earlier than the start time; returns null when both times match (zero duration).
+int? durationFromWallTimes(int startHour, int startMinute, int endHour, int endMinute) {
+  final start = startHour * 60 + startMinute;
+  final end = endHour * 60 + endMinute;
+  if (end == start) return null;
+  return end > start ? end - start : 24 * 60 - start + end;
+}
+
+/// Short label for a positive [minutes] duration (`15m`, `1h`, `1h 30m`).
+String formatDurationMin(int minutes) {
+  if (minutes < 60) return '${minutes}m';
+  final h = minutes ~/ 60;
+  final m = minutes % 60;
+  return m == 0 ? '${h}h' : '${h}h ${m}m';
 }

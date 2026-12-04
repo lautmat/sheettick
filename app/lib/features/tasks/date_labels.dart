@@ -27,18 +27,35 @@ String dayText(BuildContext context, DateTime wall, DateTime today) {
   };
 }
 
-/// One moment: its day, then its time when it has one ("Tomorrow, 9:00 AM").
-String momentText(BuildContext context, DateTime wall, {required bool timed, required DateTime today}) {
+/// One moment: its day, then its time when it has one ("Tomorrow, 9:00 AM"), with optional end time or duration.
+String momentText(BuildContext context, DateTime wall, {required bool timed, required DateTime today, int? durationMin}) {
   final day = dayText(context, wall, today);
-  return timed ? '$day, ${timeText(context, wall)}' : day;
+  if (!timed) return day;
+  final start = '$day, ${timeText(context, wall)}';
+  if (durationMin == null || durationMin <= 0) return start;
+  final end = wall.add(Duration(minutes: durationMin));
+  return daysBetween(wall, end) == 0 ? '$start–${timeText(context, end)}' : '$start (${formatDurationMin(durationMin)})';
 }
 
 /// What a list row says about a task's date: its due, as a day or as a moment.
-String headlineText(BuildContext context, DateHeadline h) => momentText(context, h.wall, timed: h.timed, today: h.today);
+String headlineText(BuildContext context, DateHeadline h, {int? durationMin}) =>
+    momentText(context, h.wall, timed: h.timed, today: h.today, durationMin: durationMin);
 
 /// What the dates chip on the task page says: the due, or "Add date" while there is none.
-String datesSummary(BuildContext context, TaskDates dates, DateTime now) {
+String datesSummary(
+  BuildContext context,
+  TaskDates dates,
+  DateTime now, {
+  int? durationMin,
+  String? storedTz,
+  bool showZone = false,
+}) {
   final due = dates.due;
   if (due == null) return 'Add date';
-  return momentText(context, due, timed: !dates.allDay, today: dates.wallOf(now));
+  final text = momentText(context, due, timed: !dates.allDay, today: dates.wallOf(now), durationMin: durationMin);
+  if (!showZone || dates.allDay) return text;
+  final cleaned = cleanTimeZone(storedTz);
+  if (cleaned == null) return dates.zone == null ? text : '$text · Floating';
+  if (dates.zone != null && cleaned != dates.zone) return '$text · $cleaned';
+  return text;
 }

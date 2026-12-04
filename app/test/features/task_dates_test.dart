@@ -359,4 +359,126 @@ void main() {
     expect(find.textContaining('2:30 PM'), findsOneWidget);
     await unmount(tester);
   });
+
+  testWidgets('timed task duration chip sets duration_min and clears when turned off or all-day', (tester) async {
+    final inbox = await seedInbox(tester);
+    await tester.runAsync(() => writer().insert('tasks', {'list_id': inbox, 'title': 'Deep work'}));
+    await tester.pumpWidget(app());
+    await settle(tester);
+    await openTask(tester, 'Deep work');
+
+    await openDatesDialog(tester);
+    await tester.tap(find.byKey(const Key('allDaySwitch')));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('dueToday')));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('duration-30')));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('datesDone')));
+    await animate(tester);
+    await settle(tester);
+
+    var task = await onlyTask(tester);
+    expect(task.durationMin, 30);
+    expect(find.descendant(of: find.byKey(const Key('taskDates')), matching: find.textContaining('9:30 AM')), findsOneWidget);
+    expect(find.textContaining('9:30 AM'), findsWidgets);
+
+    // Switching back to All day clears duration_min and tz.
+    await openDatesDialog(tester);
+    await tester.tap(find.byKey(const Key('allDaySwitch')));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('datesDone')));
+    await animate(tester);
+    await settle(tester);
+
+    task = await onlyTask(tester);
+    expect(task.allDay, isTrue);
+    expect(task.durationMin, isNull);
+    expect(task.tz, isNull);
+    await unmount(tester);
+  });
+
+  testWidgets('picking an end time calculates duration_min for a timed task', (tester) async {
+    final inbox = await seedInbox(tester);
+    await tester.runAsync(() => writer().insert('tasks', {'list_id': inbox, 'title': 'Review'}));
+    await tester.pumpWidget(app());
+    await settle(tester);
+    await openTask(tester, 'Review');
+
+    await openDatesDialog(tester);
+    await tester.tap(find.byKey(const Key('allDaySwitch')));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('dueToday')));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('endTimeButton')));
+    await animate(tester);
+    await tester.tap(find.byIcon(Icons.keyboard_outlined));
+    await animate(tester);
+    final fields = find.descendant(of: find.byType(TimePickerDialog), matching: find.byType(TextField));
+    await tester.enterText(fields.at(0), '10');
+    await tester.enterText(fields.at(1), '45');
+    await tester.tap(find.descendant(of: find.byType(TimePickerDialog), matching: find.text('OK')));
+    await animate(tester);
+    expect(find.text('1h 45m'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('datesDone')));
+    await animate(tester);
+    await settle(tester);
+
+    final task = await onlyTask(tester);
+    expect(task.durationMin, 105);
+    await unmount(tester);
+  });
+
+  testWidgets('timed task can be set to a fixed foreign zone or to floating', (tester) async {
+    final inbox = await seedInbox(tester);
+    await tester.runAsync(() => writer().insert('tasks', {'list_id': inbox, 'title': 'NY call'}));
+    await tester.pumpWidget(app());
+    await settle(tester);
+    await openTask(tester, 'NY call');
+
+    await openDatesDialog(tester);
+    await tester.tap(find.byKey(const Key('allDaySwitch')));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('dueToday')));
+    await tester.pump();
+
+    // Pick a fixed zone other than the device's (America/New_York).
+    await tester.tap(find.byKey(const Key('timeZoneButton')));
+    await animate(tester);
+    await tester.enterText(find.byKey(const Key('tzSearchField')), 'New_York');
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('tz-America/New_York')));
+    await animate(tester);
+    expect(find.text('America/New_York'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('datesDone')));
+    await animate(tester);
+    await settle(tester);
+
+    var task = await onlyTask(tester);
+    expect(task.tz, 'America/New_York');
+    expect(find.descendant(of: find.byKey(const Key('taskDates')), matching: find.textContaining('America/New_York')), findsOneWidget);
+
+    // Switch to floating (follows device) and reopen untouched without bumping version.
+    await openDatesDialog(tester);
+    await tester.tap(find.byKey(const Key('timeZoneButton')));
+    await animate(tester);
+    await tester.tap(find.byKey(const Key('tzFloating')));
+    await animate(tester);
+    await tester.tap(find.byKey(const Key('datesDone')));
+    await animate(tester);
+    await settle(tester);
+
+    task = await onlyTask(tester);
+    final vAfterFloating = task.version;
+    expect(task.tz, isNull);
+    expect(task.allDay, isFalse);
+    expect(find.descendant(of: find.byKey(const Key('taskDates')), matching: find.textContaining('Floating')), findsOneWidget);
+
+    await openDatesDialog(tester);
+    await tester.tap(find.byKey(const Key('datesDone')));
+    await animate(tester);
+    await settle(tester);
+    expect((await onlyTask(tester)).version, vAfterFloating);
+    await unmount(tester);
+  });
 }
