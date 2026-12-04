@@ -6,6 +6,7 @@ import '../../core/providers.dart';
 import '../../core/tasks/smart_lists.dart';
 import '../../core/tasks/task_postpone.dart';
 import '../../core/sync/sync_controller.dart';
+import '../../core/tasks/task_bulk.dart';
 import '../common/local_edit.dart';
 import '../common/name_dialog.dart';
 import '../common/pick_dialog.dart';
@@ -150,7 +151,7 @@ class _ListTile extends ConsumerWidget {
   }
 }
 
-enum _ListAction { rename, colour, move, archive }
+enum _ListAction { rename, colour, move, archive, delete }
 
 class _ListMenu extends ConsumerWidget {
   const _ListMenu({required this.list});
@@ -174,6 +175,8 @@ class _ListMenu extends ConsumerWidget {
             // Leave the list on screen if it was the one open; the Inbox takes its place.
             if (ref.read(selectedListIdProvider) == list.id) ref.read(selectedListIdProvider.notifier).select(null);
             updateRow(ref, 'lists', list.id, {'archived': true});
+          case _ListAction.delete:
+            _deleteList(context, ref, list);
         }
       },
       itemBuilder: (_) => const [
@@ -181,6 +184,7 @@ class _ListMenu extends ConsumerWidget {
         PopupMenuItem(value: _ListAction.colour, child: Text('Colour')),
         PopupMenuItem(value: _ListAction.move, child: Text('Move to folder')),
         PopupMenuItem(value: _ListAction.archive, child: Text('Archive')),
+        PopupMenuItem(value: _ListAction.delete, child: Text('Delete')),
       ],
     );
   }
@@ -266,6 +270,41 @@ Future<void> _moveList(BuildContext context, WidgetRef ref, TaskList list) async
   );
   if (picked == null) return;
   await updateRow(ref, 'lists', list.id, {'folder_id': picked.isEmpty ? null : picked});
+}
+
+/// Tombstones the list. Its live tasks go to the end of the Inbox first, so none is left in a deleted list.
+Future<void> _deleteList(BuildContext context, WidgetRef ref, TaskList list) async {
+  final confirmed = await showDialog<bool>(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: const Text('Delete list?'),
+      content: Text('"${list.name}" is removed. Its tasks move to the Inbox.'),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
+        FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Delete')),
+      ],
+    ),
+  );
+  if (confirmed != true) return;
+  final lists = await ref.read(sidebarListsProvider.future);
+  final inbox = lists.where((l) => l.isInbox).firstOrNull;
+  if (inbox == null) return;
+  // Leave the list on screen if it was the one open; the Inbox takes its place.
+  if (ref.read(selectedListIdProvider) == list.id) ref.read(selectedListIdProvider.notifier).select(null);
+  final writer = await ref.read(localWriterProvider.future);
+  final tasks = await writer.store.rowsById('tasks');
+  final moving = [
+    for (final t in tasks.values)
+      if (t.fields['list_id'] == list.id && t.fields['deleted'] != true) t,
+  ]..sort((a, b) {
+    final byOrder = ((a.fields['sort_order'] as num?)?.toDouble() ?? 0).compareTo(
+      (b.fields['sort_order'] as num?)?.toDouble() ?? 0,
+    );
+    return byOrder != 0 ? byOrder : '${a.fields['created_at']}'.compareTo('${b.fields['created_at']}');
+  });
+  await moveTasksToListEnd(writer, [for (final t in moving) t.id], inbox.id);
+  await writer.delete('lists', list.id);
+  ref.read(syncControllerProvider.notifier).requestSoon();
 }
 
 // ---- Folders ----------------------------------------------------------------------------------------------------
