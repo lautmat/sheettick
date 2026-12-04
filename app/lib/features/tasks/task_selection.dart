@@ -18,6 +18,7 @@ class TaskSelection extends Notifier<Set<String>> {
   Set<String> build() {
     ref.listen(selectedListIdProvider, (_, _) => clear());
     ref.listen(selectedSmartListProvider, (_, _) => clear());
+    ref.listen(selectedTagIdProvider, (_, _) => clear());
     return const {};
   }
 
@@ -51,6 +52,8 @@ final selectingProvider = Provider<bool>((ref) => ref.watch(taskSelectionProvide
 final shownTasksProvider = Provider<List<Task>>((ref) {
   final smart = ref.watch(selectedSmartListProvider);
   if (smart != null) return ref.watch(smartListRowsProvider(smart)).value ?? const <Task>[];
+  final tag = ref.watch(activeTagProvider).value;
+  if (tag != null) return ref.watch(tagTasksProvider(tag.name)).value ?? const <Task>[];
   final list = ref.watch(activeListProvider).value;
   if (list == null) return const <Task>[];
   final tasks = ref.watch(listTasksProvider(list.id)).value ?? const <Task>[];

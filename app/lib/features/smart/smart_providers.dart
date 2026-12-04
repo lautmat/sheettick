@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/db/database.dart';
 import '../../core/providers.dart';
 import '../../core/tasks/smart_lists.dart';
+import '../../core/tasks/tags.dart';
 import '../reminders/reminders_providers.dart';
 
 /// The ids of the lists that are deleted or archived: their tasks are left out of the smart lists.
@@ -30,4 +31,17 @@ final smartListRowsProvider = Provider.family<AsyncValue<List<Task>>, SmartList>
       ? taskRows
       : taskRows.where((t) => !hiddenIds.contains(t.listId));
   return AsyncData(smartListRows(list, visible, now: DateTime.now(), zone: zone.value));
+});
+
+/// Open tasks from every visible list carrying [tagName] (case-insensitive).
+final tagTasksProvider = Provider.family<AsyncValue<List<Task>>, String>((ref, tagName) {
+  final tasks = ref.watch(allTasksProvider);
+  final hidden = ref.watch(hiddenListIdsProvider);
+  if (tasks.hasError) return AsyncError(tasks.error!, tasks.stackTrace ?? StackTrace.empty);
+  if (hidden.hasError) return AsyncError(hidden.error!, hidden.stackTrace ?? StackTrace.empty);
+  final taskRows = tasks.value;
+  final hiddenIds = hidden.value;
+  if (taskRows == null || hiddenIds == null) return const AsyncLoading();
+  final visible = taskRows.where((t) => !hiddenIds.contains(t.listId));
+  return AsyncData(tasksForTag(visible, tagName));
 });

@@ -1,4 +1,6 @@
+import '../db/database.dart';
 import '../sync/local_writer.dart';
+import 'task_status.dart';
 
 /// A tag name as it is stored: trimmed, inner whitespace collapsed to one space, without a leading `#`, and without
 /// commas, which separate the names in a task's `tags` cell. Null when nothing is left.
@@ -103,4 +105,234 @@ Future<void> _changeTags(LocalWriter writer, String taskId, List<String> Functio
   final cell = row.fields['tags'] as String?;
   final next = formatTags(change(parseTags(cell)));
   if (next != (cell ?? '')) await writer.update('tasks', taskId, {'tags': next});
+}
+
+/// [tags] with [oldName] (in any case) replaced by [newName] at its first occurrence, without duplicating [newName].
+List<String> renamedTags(List<String> tags, String oldName, String newName) {
+  final oldKey = oldName.toLowerCase();
+  final newKey = newName.toLowerCase();
+  final out = <String>[];
+  var seenNew = false;
+  for (final t in tags) {
+    final k = t.toLowerCase();
+    if (k == oldKey) {
+      if (!seenNew && indexOfTag(tags, newName) < 0 || (oldKey == newKey && !seenNew)) {
+        out.add(newName);
+        seenNew = true;
+      } else if (oldKey != newKey && indexOfTag(tags, newName) >= 0 && !seenNew) {
+        // Keep the existing [newName] at its position instead of emitting a duplicate.
+      }
+    } else if (k == newKey) {
+      if (!seenNew) {
+        out.add(newName);
+        seenNew = true;
+      }
+    } else {
+      out.add(t);
+    }
+  }
+  return out;
+}
+
+/// Renames tag [tagId] to [newRaw], updating every live task carrying it and any child tags nested under it.
+/// If another live tag already has the same name (ignoring case), merges [tagId] into that tag and tombstones [tagId].
+/// Returns the canonical stored name and updated task count, or null if [newRaw] is blank or unchanged.
+Future<({String name, int updatedTasks, String? mergedIntoId})?> renameTag(
+  LocalWriter writer,
+  String tagId,
+  String newRaw,
+) {
+  final wanted = cleanTagName(newRaw);
+  if (wanted == null) return Future.value(null);
+  return writer.store.transaction(() async {
+    final row = await writer.store.getRow('tags', tagId);
+    if (row == null || row.fields['deleted'] == true) return null;
+    final oldName = cleanTagName('${row.fields['name'] ?? ''}');
+    if (oldName == null || wanted == oldName) return null;
+
+    final allTags = await writer.store.rowsById('tags');
+    final liveTags = [
+      for (final e in allTags.entries)
+        if (e.value.fields['deleted'] != true) (id: e.key, fields: e.value.fields),
+    ];
+    final target = liveTags
+        .where(
+          (t) => t.id != tagId && cleanTagName('${t.fields['name'] ?? ''}')?.toLowerCase() == wanted.toLowerCase(),
+        )
+        .firstOrNull;
+    final canonical = target != null ? (cleanTagName('${target.fields['name'] ?? ''}') ?? wanted) : wanted;
+
+    if (target != null) {
+      // Merging into existing tag [target]: tombstone [tagId] and ensure no parent self-loop on [target].
+      await writer.delete('tags', tagId);
+      final targetParent = cleanTagName('${target.fields['parent'] ?? ''}');
+      if (targetParent != null &&
+          (targetParent.toLowerCase() == oldName.toLowerCase() ||
+              targetParent.toLowerCase() == canonical.toLowerCase())) {
+        await writer.update('tags', target.id, {'parent': null});
+      }
+    } else {
+      await writer.update('tags', tagId, {'name': canonical});
+    }
+
+    for (final t in liveTags) {
+      if (t.id == tagId || (target != null && t.id == target.id)) continue;
+      final parent = cleanTagName('${t.fields['parent'] ?? ''}');
+      if (parent != null && parent.toLowerCase() == oldName.toLowerCase()) {
+        await writer.update('tags', t.id, {'parent': canonical});
+      }
+    }
+
+    var updatedTasks = 0;
+    final tasks = await writer.store.rowsById('tasks');
+    for (final e in tasks.entries) {
+      if (e.value.fields['deleted'] == true) continue;
+      final cell = e.value.fields['tags'] as String?;
+      final tags = parseTags(cell);
+      if (indexOfTag(tags, oldName) < 0) continue;
+      final next = formatTags(renamedTags(tags, oldName, canonical));
+      if (next != (cell ?? '')) {
+        await writer.update('tasks', e.key, {'tags': next});
+      }
+      updatedTasks++;
+    }
+    return (name: canonical, updatedTasks: updatedTasks, mergedIntoId: target?.id);
+  });
+}
+
+/// Tombstones tag [tagId], removes it from every non-deleted task carrying it, and un-nests any child tags to top level.
+/// Returns the number of task rows updated.
+Future<int> deleteTag(LocalWriter writer, String tagId) {
+  return writer.store.transaction(() async {
+    final row = await writer.store.getRow('tags', tagId);
+    if (row == null || row.fields['deleted'] == true) return 0;
+    final name = cleanTagName('${row.fields['name'] ?? ''}');
+    await writer.delete('tags', tagId);
+    if (name == null) return 0;
+
+    final allTags = await writer.store.rowsById('tags');
+    for (final e in allTags.entries) {
+      if (e.key == tagId || e.value.fields['deleted'] == true) continue;
+      final parent = cleanTagName('${e.value.fields['parent'] ?? ''}');
+      if (parent != null && parent.toLowerCase() == name.toLowerCase()) {
+        await writer.update('tags', e.key, {'parent': null});
+      }
+    }
+
+    var updatedTasks = 0;
+    final tasks = await writer.store.rowsById('tasks');
+    for (final e in tasks.entries) {
+      if (e.value.fields['deleted'] == true) continue;
+      final cell = e.value.fields['tags'] as String?;
+      final tags = parseTags(cell);
+      if (indexOfTag(tags, name) < 0) continue;
+      await writer.update('tasks', e.key, {'tags': formatTags(withoutTag(tags, name))});
+      updatedTasks++;
+    }
+    return updatedTasks;
+  });
+}
+
+/// Nests tag [tagId] under [parentName] (or clears `parent` when null). Ignores invalid/cyclic parents.
+Future<void> setTagParent(LocalWriter writer, String tagId, String? parentName) {
+  return writer.store.transaction(() async {
+    final rows = await writer.store.rowsById('tags');
+    final row = rows[tagId];
+    if (row == null || row.fields['deleted'] == true) return;
+    final name = cleanTagName('${row.fields['name'] ?? ''}');
+    if (name == null) return;
+
+    final wanted = parentName == null ? null : cleanTagName(parentName);
+    if (wanted == null) {
+      if (cleanTagName('${row.fields['parent'] ?? ''}') != null) {
+        await writer.update('tags', tagId, {'parent': null});
+      }
+      return;
+    }
+
+    final live = [
+      for (final e in rows.entries)
+        if (e.value.fields['deleted'] != true)
+          (name: cleanTagName('${e.value.fields['name'] ?? ''}') ?? '', parent: cleanTagName('${e.value.fields['parent'] ?? ''}')),
+    ];
+    final targetName = live.where((t) => t.name.toLowerCase() == wanted.toLowerCase()).map((t) => t.name).firstOrNull;
+    if (targetName == null) return;
+    if (_subtreeKeys(live, name).contains(targetName.toLowerCase())) return;
+    await writer.update('tags', tagId, {'parent': targetName});
+  });
+}
+
+Set<String> _subtreeKeys(Iterable<({String name, String? parent})> items, String rootName) {
+  final out = <String>{};
+  final queue = <String>[rootName.toLowerCase()];
+  while (queue.isNotEmpty) {
+    final cur = queue.removeLast();
+    if (!out.add(cur)) continue;
+    for (final item in items) {
+      if (item.parent?.toLowerCase() == cur) queue.add(item.name.toLowerCase());
+    }
+  }
+  return out;
+}
+
+/// Lowercase tag names of [rootName] and all descendants nested beneath it in [tags]. Used to forbid cycles when
+/// picking a parent tag.
+Set<String> tagSubtreeKeys(Iterable<Tag> tags, String rootName) => _subtreeKeys(
+  [for (final t in tags) (name: t.name.trim(), parent: cleanTagName(t.parent ?? ''))],
+  rootName.trim(),
+);
+
+/// Flattens live [tags] into tree order `(tag, depth)` with nested children directly below their parent. Orphans whose
+/// `parent` is missing or forms a cycle are placed at top level (`depth = 0`) so every tag remains reachable.
+List<({Tag tag, int depth})> tagTree(Iterable<Tag> tags) {
+  final live = [
+    for (final t in tags)
+      if (!t.deleted && cleanTagName(t.name) != null) t,
+  ]..sort((a, b) {
+      final byOrder = a.sortOrder.compareTo(b.sortOrder);
+      return byOrder != 0 ? byOrder : a.name.toLowerCase().compareTo(b.name.toLowerCase());
+    });
+  final byKey = {for (final t in live) t.name.toLowerCase(): t};
+  final children = <String, List<Tag>>{};
+  final roots = <Tag>[];
+  for (final t in live) {
+    final parentKey = cleanTagName(t.parent ?? '')?.toLowerCase();
+    final key = t.name.toLowerCase();
+    if (parentKey != null && parentKey != key && byKey.containsKey(parentKey)) {
+      children.putIfAbsent(parentKey, () => []).add(t);
+    } else {
+      roots.add(t);
+    }
+  }
+
+  final out = <({Tag tag, int depth})>[];
+  final visited = <String>{};
+  void visit(Tag node, int depth) {
+    if (!visited.add(node.id)) return;
+    out.add((tag: node, depth: depth));
+    for (final child in children[node.name.toLowerCase()] ?? const <Tag>[]) {
+      visit(child, depth + 1);
+    }
+  }
+
+  for (final r in roots) {
+    visit(r, 0);
+  }
+  // Any tags caught in a pure cycle with no root are still appended at top level.
+  for (final t in live) {
+    if (!visited.contains(t.id)) visit(t, 0);
+  }
+  return out;
+}
+
+/// Open, non-deleted tasks carrying [tagName] (case-insensitive), sorted by manual order then creation time.
+List<Task> tasksForTag(Iterable<Task> tasks, String tagName) {
+  final out = [
+    for (final t in tasks)
+      if (!t.deleted && t.status == TaskStatus.open.value && indexOfTag(parseTags(t.tags), tagName) >= 0) t,
+  ]..sort((a, b) {
+      final byOrder = a.sortOrder.compareTo(b.sortOrder);
+      return byOrder != 0 ? byOrder : a.createdAt.compareTo(b.createdAt);
+    });
+  return out;
 }

@@ -77,6 +77,7 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
   Widget build(BuildContext context) {
     final active = ref.watch(activeListProvider);
     final smart = ref.watch(selectedSmartListProvider);
+    final activeTag = smart != null ? null : ref.watch(activeTagProvider).value;
     final selecting = ref.watch(selectingProvider);
     final width = MediaQuery.sizeOf(context).width;
     final wide = width >= kSidebarBreakpoint;
@@ -105,9 +106,11 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
                         onPressed: () => ref.read(sidebarCollapsedProvider.notifier).toggle(),
                       )
                     : null,
-                title: Text(smart?.label ?? _titleOf(active.value)),
+                title: Text(
+                  smart?.label ?? (activeTag != null ? '#${activeTag.name}' : _titleOf(active.value)),
+                ),
                 actions: [
-                  if (smart == null && active.value != null) ...[
+                  if (smart == null && activeTag == null && active.value != null) ...[
                     SortGroupButton(list: active.value!),
                     NewSectionButton(listId: active.value!.id),
                   ],
@@ -131,6 +134,8 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
             Expanded(
               child: smart != null
                   ? _SmartBody(smart: smart)
+                  : activeTag != null
+                  ? _TagBody(tag: activeTag)
                   : active.when(
                       data: (list) => list == null ? const _NoInbox() : _InboxBody(list: list),
                       loading: () => const Center(child: CircularProgressIndicator()),
@@ -511,6 +516,57 @@ class _SmartBody extends ConsumerWidget {
           ),
         ),
         if (canAdd && !selecting) _AddBar(listId: inbox.id, smart: smart),
+      ],
+    );
+  }
+}
+
+class _TagBody extends ConsumerWidget {
+  const _TagBody({required this.tag});
+
+  final Tag tag;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final rows = ref.watch(tagTasksProvider(tag.name));
+    final lists = ref.watch(sidebarListsProvider).value ?? const <TaskList>[];
+    final inbox = lists.where((l) => l.isInbox).firstOrNull;
+    final selecting = ref.watch(selectingProvider);
+    return Column(
+      children: [
+        Expanded(
+          child: RefreshIndicator(
+            onRefresh: () => ref.read(syncControllerProvider.notifier).sync(),
+            child: rows.when(
+              data: (items) => items.isEmpty
+                  ? ListView(
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.all(48),
+                          child: Center(child: Text('No tasks tagged #${tag.name}', key: const Key('tagEmpty'))),
+                        ),
+                      ],
+                    )
+                  : ListView.builder(
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      itemCount: items.length,
+                      itemBuilder: (_, index) {
+                        final t = items[index];
+                        return TaskDragShell(
+                          key: ValueKey(t.id),
+                          task: t,
+                          depth: 0,
+                          child: _TaskTile(task: t, menu: false, showList: true, shellHoldsPress: true),
+                        );
+                      },
+                    ),
+              loading: () => const Center(child: CircularProgressIndicator()),
+              error: (e, _) => Center(child: Text('Could not read tasks: $e')),
+            ),
+          ),
+        ),
+        if (!selecting && inbox != null) _AddBar(listId: inbox.id, defaultTag: tag.name),
       ],
     );
   }
@@ -910,11 +966,12 @@ class _TaskTile extends ConsumerWidget {
 }
 
 class _AddBar extends ConsumerStatefulWidget {
-  const _AddBar({required this.listId, this.smart});
+  const _AddBar({required this.listId, this.smart, this.defaultTag});
 
   /// The list on screen: where a task goes when its text names no list and no default list is configured.
   final String listId;
   final SmartList? smart;
+  final String? defaultTag;
 
   @override
   ConsumerState<_AddBar> createState() => _AddBarState();
@@ -977,6 +1034,7 @@ class _AddBarState extends ConsumerState<_AddBar> {
         fallbackListId: fallbackListId,
         defaultDay: defaultDueDay(defaults, TaskDates(zone: zone).wallOf(DateTime.now()), smart: widget.smart),
         defaultPriority: defaults.priority.value,
+        defaultTag: widget.defaultTag,
       );
       missingList = created.missingList;
     } catch (e) {
