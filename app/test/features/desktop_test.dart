@@ -159,7 +159,7 @@ void main() {
       final shell = FakeDesktopShell();
       await tester.pumpWidget(app(shell: shell));
       await settle(tester);
-      await tester.tap(find.byKey(const Key('smart-today')));
+      await tester.tap(find.byKey(const Key('smart-trash')));
       await settle(tester);
       expect(find.byKey(const Key('addTaskField')), findsNothing);
 

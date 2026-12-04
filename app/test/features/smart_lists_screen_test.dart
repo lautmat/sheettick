@@ -144,7 +144,7 @@ void main() {
     await unmount(tester);
   });
 
-  testWidgets('a smart list has no add bar, and a list in the sidebar takes the screen back', (tester) async {
+  testWidgets('finished smart lists have no add bar, and a list in the sidebar takes the screen back', (tester) async {
     await tester.binding.setSurfaceSize(const Size(1000, 800));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await seed(tester);
@@ -153,6 +153,12 @@ void main() {
     expect(find.byKey(const Key('addTaskField')), findsOneWidget);
 
     await open(tester, 'today');
+    expect(find.byKey(const Key('addTaskField')), findsOneWidget);
+    await open(tester, 'completed');
+    expect(find.byKey(const Key('addTaskField')), findsNothing);
+    await open(tester, 'wontDo');
+    expect(find.byKey(const Key('addTaskField')), findsNothing);
+    await open(tester, 'trash');
     expect(find.byKey(const Key('addTaskField')), findsNothing);
 
     final inbox = (await tester.runAsync(() => (db.select(db.lists)..where((l) => l.isInbox.equals(true))).getSingle()))!;
