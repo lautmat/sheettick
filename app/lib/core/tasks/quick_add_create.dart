@@ -28,6 +28,7 @@ Future<CreatedTask> createQuickAddTask(
   QuickAddResult parsed, {
   required String fallbackListId,
   DateTime? defaultDay,
+  int defaultPriority = 0,
 }) {
   return writer.store.transaction(() async {
     var listId = fallbackListId;
@@ -49,10 +50,11 @@ Future<CreatedTask> createQuickAddTask(
       final tag = await ensureTag(writer, raw);
       if (tag != null) tags = withTag(tags, tag);
     }
+    final priority = parsed.priority ?? (defaultPriority != 0 ? defaultPriority : null);
     final id = await writer.insert('tasks', {
       'list_id': listId,
       'title': parsed.title,
-      if (parsed.priority != null) 'priority': parsed.priority,
+      'priority': ?priority,
       if (!parsed.dates.isEmpty)
         ...parsed.dates.toFields()
       else if (defaultDay != null)

@@ -32,6 +32,9 @@ abstract final class DeviceStateKeys {
   /// The theme picked on this device: `system`, `light` or `dark` (see `core/theme/theme_choice.dart`). Not synced.
   static const themeChoice = 'theme_choice';
 
+  /// Defaults for new tasks on this device (date, priority, list; see `core/tasks/task_defaults.dart`). Not synced.
+  static const taskDefaults = 'task_defaults';
+
   /// Whether the Completed tasks at the foot of a list are folded away: `true` or `false` (see
   /// `features/inbox/inbox_providers.dart`). Not synced.
   static const completedCollapsed = 'completed_collapsed';

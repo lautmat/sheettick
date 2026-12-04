@@ -14,6 +14,7 @@ import '../../core/tasks/smart_lists.dart';
 import '../../core/tasks/tags.dart';
 import '../../core/tasks/task_badges.dart';
 import '../../core/tasks/task_dates.dart';
+import '../../core/tasks/task_defaults.dart';
 import '../../core/tasks/task_duplicate.dart';
 import '../../core/tasks/task_order.dart';
 import '../../core/tasks/task_pin.dart';
@@ -44,6 +45,7 @@ import '../tasks/selection_bar.dart';
 import '../tasks/skip_action.dart';
 import '../tasks/swipe_actions.dart';
 import '../tasks/task_attributes.dart';
+import '../tasks/task_defaults_dialog.dart';
 import '../tasks/task_detail_screen.dart';
 import '../tasks/task_row_details.dart';
 import '../tasks/task_drag.dart';
@@ -222,6 +224,11 @@ class _AccountMenu extends ConsumerWidget {
           key: const Key('dailyAlert'),
           onTap: () => showDailyAlertDialog(context),
           child: const Text('Daily alert…'),
+        ),
+        PopupMenuItem<void>(
+          key: const Key('taskDefaults'),
+          onTap: () => showTaskDefaultsDialog(context),
+          child: const Text('Task defaults…'),
         ),
         PopupMenuItem<void>(
           key: const Key('signOut'),
@@ -440,7 +447,8 @@ const _smartEmpty = {
   SmartList.trash: 'The Trash is empty.',
 };
 
-/// A smart list: tasks from every list, flat, with no add bar. Trash rows carry a Restore button.
+/// A smart list: tasks from every list, flat. Open smart lists carry an add bar whose default date follows the list
+/// (Today gives today, Tomorrow gives tomorrow, No Date gives none); Trash rows carry a Restore button.
 class _SmartBody extends ConsumerWidget {
   const _SmartBody({required this.smart});
 
@@ -450,49 +458,60 @@ class _SmartBody extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final rows = ref.watch(smartListRowsProvider(smart));
     final zone = ref.watch(deviceZoneProvider).value;
-    return RefreshIndicator(
-      onRefresh: () => ref.read(syncControllerProvider.notifier).sync(),
-      child: rows.when(
-        data: (items) => items.isEmpty
-            ? ListView(
-                physics: const AlwaysScrollableScrollPhysics(),
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.all(48),
-                    child: Center(child: Text(_smartEmpty[smart]!, key: const Key('smartEmpty'))),
-                  ),
-                ],
-              )
-            : Builder(
-                builder: (_) {
-                  final overdue = smart == SmartList.today
-                      ? [for (final t in items) if (isOverdueTask(t, now: DateTime.now(), zone: zone)) t]
-                      : const <Task>[];
-                  final hasOverdue = overdue.isNotEmpty;
-                  return ListView.builder(
-                    physics: const AlwaysScrollableScrollPhysics(),
-                    itemCount: items.length + (hasOverdue ? 1 : 0),
-                    itemBuilder: (_, index) {
-                      if (hasOverdue && index == 0) return _OverdueBar(tasks: overdue);
-                      final t = items[index - (hasOverdue ? 1 : 0)];
-                      if (smart == SmartList.trash) return _TrashTile(key: ValueKey(t.id), task: t);
-                      if (t.status == TaskStatus.open.value) {
-                        // No order to change here, but a row can be dragged to the sidebar.
-                        return TaskDragShell(
-                          key: ValueKey(t.id),
-                          task: t,
-                          depth: 0,
-                          child: _TaskTile(task: t, menu: false, showList: true, shellHoldsPress: true),
+    final lists = ref.watch(sidebarListsProvider).value ?? const <TaskList>[];
+    final inbox = lists.where((l) => l.isInbox).firstOrNull;
+    final selecting = ref.watch(selectingProvider);
+    final canAdd = smart.index <= SmartList.noDate.index && inbox != null;
+    return Column(
+      children: [
+        Expanded(
+          child: RefreshIndicator(
+            onRefresh: () => ref.read(syncControllerProvider.notifier).sync(),
+            child: rows.when(
+              data: (items) => items.isEmpty
+                  ? ListView(
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.all(48),
+                          child: Center(child: Text(_smartEmpty[smart]!, key: const Key('smartEmpty'))),
+                        ),
+                      ],
+                    )
+                  : Builder(
+                      builder: (_) {
+                        final overdue = smart == SmartList.today
+                            ? [for (final t in items) if (isOverdueTask(t, now: DateTime.now(), zone: zone)) t]
+                            : const <Task>[];
+                        final hasOverdue = overdue.isNotEmpty;
+                        return ListView.builder(
+                          physics: const AlwaysScrollableScrollPhysics(),
+                          itemCount: items.length + (hasOverdue ? 1 : 0),
+                          itemBuilder: (_, index) {
+                            if (hasOverdue && index == 0) return _OverdueBar(tasks: overdue);
+                            final t = items[index - (hasOverdue ? 1 : 0)];
+                            if (smart == SmartList.trash) return _TrashTile(key: ValueKey(t.id), task: t);
+                            if (t.status == TaskStatus.open.value) {
+                              // No order to change here, but a row can be dragged to the sidebar.
+                              return TaskDragShell(
+                                key: ValueKey(t.id),
+                                task: t,
+                                depth: 0,
+                                child: _TaskTile(task: t, menu: false, showList: true, shellHoldsPress: true),
+                              );
+                            }
+                            return _TaskTile(key: ValueKey(t.id), task: t, menu: false, showList: true);
+                          },
                         );
-                      }
-                      return _TaskTile(key: ValueKey(t.id), task: t, menu: false, showList: true);
-                    },
-                  );
-                },
-              ),
-        loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => Center(child: Text('Could not read tasks: $e')),
-      ),
+                      },
+                    ),
+              loading: () => const Center(child: CircularProgressIndicator()),
+              error: (e, _) => Center(child: Text('Could not read tasks: $e')),
+            ),
+          ),
+        ),
+        if (canAdd && !selecting) _AddBar(listId: inbox.id, smart: smart),
+      ],
     );
   }
 }
@@ -891,10 +910,11 @@ class _TaskTile extends ConsumerWidget {
 }
 
 class _AddBar extends ConsumerStatefulWidget {
-  const _AddBar({required this.listId});
+  const _AddBar({required this.listId, this.smart});
 
-  /// The list on screen: where a task goes when its text names no list.
+  /// The list on screen: where a task goes when its text names no list and no default list is configured.
   final String listId;
+  final SmartList? smart;
 
   @override
   ConsumerState<_AddBar> createState() => _AddBarState();
@@ -947,12 +967,16 @@ class _AddBarState extends ConsumerState<_AddBar> {
     String? missingList;
     try {
       final zone = await ref.read(deviceZoneProvider.future);
+      final defaults = await ref.read(taskDefaultsProvider.future);
+      final lists = await ref.read(sidebarListsProvider.future);
       final writer = await ref.read(localWriterProvider.future);
+      final fallbackListId = resolveDefaultListId(defaults, lists, widget.listId);
       final created = await createQuickAddTask(
         writer,
         _parse(text, zone),
-        fallbackListId: widget.listId,
-        defaultDay: TaskDates(zone: zone).wallOf(DateTime.now()),
+        fallbackListId: fallbackListId,
+        defaultDay: defaultDueDay(defaults, TaskDates(zone: zone).wallOf(DateTime.now()), smart: widget.smart),
+        defaultPriority: defaults.priority.value,
       );
       missingList = created.missingList;
     } catch (e) {
