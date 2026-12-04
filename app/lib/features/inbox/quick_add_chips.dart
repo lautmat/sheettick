@@ -42,8 +42,11 @@ class QuickAddChips extends ConsumerWidget {
       return hasDay && due != null && daysBetween(today, due) == offset;
     }
 
-    // The day the text names when it is neither today nor tomorrow: the Date chip shows it.
-    final otherDay = hasDay && !dayIs(0) && !dayIs(1) ? parsed.dates.due : null;
+    // The offset in days of the coming Monday, which the Next Monday chip writes.
+    final nextMondayOffset = daysBetween(today, nextMonday(now));
+
+    // The day the text names when it is neither a chip's day nor a picked one: the Date chip shows it.
+    final otherDay = hasDay && !dayIs(0) && !dayIs(1) && !dayIs(nextMondayOffset) ? parsed.dates.due : null;
 
     final lists = [
       for (final l in ref.watch(sidebarListsProvider).value ?? const [])
@@ -67,9 +70,10 @@ class QuickAddChips extends ConsumerWidget {
           scrollDirection: Axis.horizontal,
           child: Row(
             children: [
-              for (final (key, label, offset, word) in const [
+              for (final (key, label, offset, word) in [
                 ('chipToday', 'Today', 0, 'today'),
                 ('chipTomorrow', 'Tomorrow', 1, 'tomorrow'),
+                ('chipNextMonday', 'Next Monday', nextMondayOffset, 'next monday'),
               ]) ...[
                 FilterChip(
                   key: Key(key),
@@ -155,12 +159,15 @@ class QuickAddChips extends ConsumerWidget {
   }
 }
 
-/// The word or ISO date the text takes for [picked]: `today` and `tomorrow` where those are the days, else `YYYY-MM-DD`.
-String _dayToken(DateTime picked, DateTime today) => switch (daysBetween(today, picked)) {
-  0 => 'today',
-  1 => 'tomorrow',
-  _ => isoDay(picked),
-};
+/// The word or ISO date the text takes for [picked]: `today`, `tomorrow` or `next monday` where those are the days, else
+/// `YYYY-MM-DD`.
+String _dayToken(DateTime picked, DateTime today) {
+  final offset = daysBetween(today, picked);
+  if (offset == 0) return 'today';
+  if (offset == 1) return 'tomorrow';
+  if (daysBetween(today, nextMonday(today)) == offset) return 'next monday';
+  return isoDay(picked);
+}
 
 /// A chip that opens the calendar, so any day can be picked. [initial] is the day the calendar opens on.
 class _DateChip extends StatelessWidget {

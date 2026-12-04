@@ -26,7 +26,7 @@ DateTime? postponeDay(PostponeTarget target, DateTime todayWall) {
   return switch (target) {
     PostponeTarget.today => today,
     PostponeTarget.tomorrow => today.add(const Duration(days: 1)),
-    PostponeTarget.nextWeek => today.add(Duration(days: 8 - today.weekday)),
+    PostponeTarget.nextWeek => nextMonday(todayWall),
     PostponeTarget.noDate => null,
   };
 }

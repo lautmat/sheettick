@@ -303,6 +303,27 @@ void main() {
     await unmount(tester);
   });
 
+  testWidgets('Next Monday in the dialog sets the due to the coming Monday', (tester) async {
+    final inbox = await seedInbox(tester);
+    await tester.runAsync(() => writer().insert('tasks', {'list_id': inbox, 'title': 'Pay rent'}));
+    await tester.pumpWidget(app());
+    await settle(tester);
+    await openTask(tester, 'Pay rent');
+
+    await openDatesDialog(tester);
+    await tester.tap(find.byKey(const Key('dueNextMonday')));
+    await tester.pump();
+    expect(tester.widget<ChoiceChip>(find.byKey(const Key('dueNextMonday'))).selected, isTrue);
+    await tester.tap(find.byKey(const Key('datesDone')));
+    await animate(tester);
+    await settle(tester);
+
+    final task = await onlyTask(tester);
+    expect(task.dueAt, ymd(nextMonday(today())));
+    expect(task.allDay, isTrue);
+    await unmount(tester);
+  });
+
   testWidgets('Today in the dialog sets the due to today, and a timed due keeps its time', (tester) async {
     final inbox = await seedInbox(tester);
     await tester.runAsync(

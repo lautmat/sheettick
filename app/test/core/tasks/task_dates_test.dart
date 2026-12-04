@@ -173,6 +173,14 @@ void main() {
     });
   });
 
+  group('next Monday', () {
+    test('is the Monday after the day, and never today', () {
+      expect(nextMonday(w(2026, 11, 11, 10)), w(2026, 11, 16)); // a Wednesday
+      expect(nextMonday(w(2026, 11, 15, 23)), w(2026, 11, 16)); // Sunday night
+      expect(nextMonday(w(2026, 11, 16, 10)), w(2026, 11, 23)); // a Monday: a week on
+    });
+  });
+
   group('headline', () {
     // 2026-11-07 10:30 in Paris is 09:30Z.
     final now = DateTime.utc(2026, 11, 7, 9, 30);

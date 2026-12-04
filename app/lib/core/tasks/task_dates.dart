@@ -31,6 +31,13 @@ int daysBetween(DateTime from, DateTime to) => dayOf(to).difference(dayOf(from))
 /// [day] as `YYYY-MM-DD`, the day of its wall-clock reading.
 String isoDay(DateTime day) => _dayText(day);
 
+/// The Monday after the day of [todayWall] (a wall-clock reading), as a UTC midnight. Never today, even when today is a
+/// Monday: that gives the Monday a week on.
+DateTime nextMonday(DateTime todayWall) {
+  final today = dayOf(todayWall);
+  return today.add(Duration(days: 8 - today.weekday));
+}
+
 /// What a list says about when a task is due: the date it shows and how it stands against now.
 class DateHeadline {
   const DateHeadline({

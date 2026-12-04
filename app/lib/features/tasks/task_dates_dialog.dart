@@ -85,16 +85,16 @@ class _TaskDatesDialogState extends State<_TaskDatesDialog> {
   /// Today's wall-clock reading where the dates are shown.
   DateTime get _today => _dates.wallOf(DateTime.now());
 
-  /// Whether the due is the day [offset] days from today: 0 is today, 1 is tomorrow.
-  bool _isDay(int offset) {
-    final due = _dates.due;
-    return due != null && daysBetween(_today, due) == offset;
+  /// The calendar day after today, as a UTC midnight.
+  DateTime get _tomorrow {
+    final today = _today;
+    return DateTime.utc(today.year, today.month, today.day + 1);
   }
 
-  /// The calendar day [offset] days from today, as a UTC midnight.
-  DateTime _dayFromToday(int offset) {
-    final today = _today;
-    return DateTime.utc(today.year, today.month, today.day + offset);
+  /// Whether the due falls on the calendar day [day].
+  bool _isOn(DateTime day) {
+    final due = _dates.due;
+    return due != null && daysBetween(day, due) == 0;
   }
 
   /// [seed] kept inside the range the picker accepts, as a local date for it.
@@ -159,14 +159,20 @@ class _TaskDatesDialogState extends State<_TaskDatesDialog> {
                 ChoiceChip(
                   key: const Key('dueToday'),
                   label: const Text('Today'),
-                  selected: _isDay(0),
-                  onSelected: (_) => _setDay(_dayFromToday(0)),
+                  selected: _isOn(_today),
+                  onSelected: (_) => _setDay(_today),
                 ),
                 ChoiceChip(
                   key: const Key('dueTomorrow'),
                   label: const Text('Tomorrow'),
-                  selected: _isDay(1),
-                  onSelected: (_) => _setDay(_dayFromToday(1)),
+                  selected: _isOn(_tomorrow),
+                  onSelected: (_) => _setDay(_tomorrow),
+                ),
+                ChoiceChip(
+                  key: const Key('dueNextMonday'),
+                  label: const Text('Next Monday'),
+                  selected: _isOn(nextMonday(_today)),
+                  onSelected: (_) => _setDay(nextMonday(_today)),
                 ),
               ],
             ),

@@ -87,6 +87,9 @@ void main() {
       // Today is a Wednesday: "wednesday" means the next one.
       expect(parse('Gym wednesday').dates.due, w(2026, 11, 18));
       expect(parse('Gym wednesday').title, 'Gym');
+      // The Next Monday chip writes these words: the coming Monday, the same day as nextMonday.
+      expect(parse('Gym next monday').dates.due, w(2026, 11, 16));
+      expect(parse('Gym next monday').title, 'Gym');
     });
 
     test('an abbreviation counts after a preposition or before a time', () {
