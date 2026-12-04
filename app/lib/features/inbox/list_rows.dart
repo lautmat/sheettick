@@ -73,6 +73,9 @@ final class TaskRow extends ListRow {
     this.reorder = false,
     this.dayTarget,
     this.keyPrefix = '',
+    this.moveUpBeforeId,
+    this.canMoveDown = false,
+    this.moveDownBeforeId,
   });
 
   final Task task;
@@ -85,6 +88,9 @@ final class TaskRow extends ListRow {
   final bool reorder;
   final PostponeTarget? dayTarget;
   final String keyPrefix;
+  final String? moveUpBeforeId;
+  final bool canMoveDown;
+  final String? moveDownBeforeId;
 }
 
 /// Builds the flat row descriptors for a list: pinned tasks first, then unsectioned tasks and sections (or groups when
@@ -188,17 +194,40 @@ List<ListRow> buildListRows(
     return null;
   }
 
+  final unsectionedTopIds = [
+    for (final b in open)
+      if (!known.contains(b.first.item.sectionId)) b.first.item.id,
+  ];
+  final sectionTopIds = {
+    for (final s in sections)
+      s.id: [for (final b in open.where((b) => inSection(b, s.id))) b.first.item.id],
+  };
+
   if (sections.isNotEmpty) {
     rows.add(NoSectionDropRow(listId: listId, firstUnsectionedId: firstIn(null)));
   }
+  var topIndex = 0;
   for (final entry in shown) {
     if (entry is Section) {
       above = null;
       section = entry.id;
+      topIndex = 0;
       final count = open.where((b) => inSection(b, entry.id)).fold(0, (n, b) => n + b.length);
       rows.add(SectionHeaderRow(section: entry, count: count, firstTaskId: firstIn(entry.id)));
     } else {
       final row = entry as ({Task item, int depth});
+      String? moveUpBeforeId;
+      var canMoveDown = false;
+      String? moveDownBeforeId;
+      if (manual && row.depth == 0) {
+        final placeIds = section == null ? unsectionedTopIds : sectionTopIds[section]!;
+        if (topIndex > 0) moveUpBeforeId = placeIds[topIndex - 1];
+        if (topIndex + 1 < placeIds.length) {
+          canMoveDown = true;
+          moveDownBeforeId = topIndex + 2 < placeIds.length ? placeIds[topIndex + 2] : null;
+        }
+        topIndex++;
+      }
       rows.add(
         TaskRow(
           task: row.item,
@@ -207,6 +236,9 @@ List<ListRow> buildListRows(
           section: section,
           listId: listId,
           reorder: manual,
+          moveUpBeforeId: moveUpBeforeId,
+          canMoveDown: canMoveDown,
+          moveDownBeforeId: moveDownBeforeId,
         ),
       );
       above = row.item.id;
