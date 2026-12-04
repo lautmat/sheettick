@@ -8,6 +8,7 @@ import 'features/common/undo.dart';
 import 'features/desktop/desktop_providers.dart';
 import 'features/inbox/inbox_screen.dart';
 import 'features/reminders/reminders_providers.dart';
+import 'features/share/share_providers.dart';
 
 class SheetTickApp extends ConsumerStatefulWidget {
   const SheetTickApp({super.key});
@@ -49,6 +50,8 @@ class _SheetTickAppState extends ConsumerState<SheetTickApp> with WidgetsBinding
     ref.watch(remindersBindingProvider);
     // The tray, the hotkey and hide-to-tray, on Windows.
     ref.watch(desktopBindingProvider);
+    // Android Share / PROCESS_TEXT intents.
+    ref.watch(shareBindingProvider);
     return MaterialApp(
       navigatorKey: ref.watch(navigatorKeyProvider),
       title: 'SheetTick',
