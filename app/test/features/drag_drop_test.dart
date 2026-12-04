@@ -221,6 +221,71 @@ void main() {
     await unmount(tester);
   }, variant: TargetPlatformVariant.only(TargetPlatform.android));
 
+  testWidgets('on a phone, a long press drags a task onto a section heading', (tester) async {
+    await seedInbox(tester);
+    late String home;
+    await tester.runAsync(() async => home = await writer().insert('sections', {'list_id': inbox, 'name': 'Home'}));
+    final x = await seedTask(tester, 'X', {'section_id': home, 'sort_order': 1});
+    final loose = await seedTask(tester, 'Loose');
+    await boot(tester);
+
+    await drag(tester, find.byKey(ValueKey(loose)), find.byKey(Key('section-$home')), touch: true);
+
+    expect((await row(tester, loose)).sectionId, home);
+    expect(top(tester, loose), lessThan(top(tester, x)));
+    expect(find.text('Task moved'), findsOneWidget);
+
+    await unmount(tester);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.android));
+
+  testWidgets('on a phone, "No section" takes a held task out of its section', (tester) async {
+    await seedInbox(tester);
+    late String home;
+    await tester.runAsync(() async => home = await writer().insert('sections', {'list_id': inbox, 'name': 'Home'}));
+    final x = await seedTask(tester, 'X', {'section_id': home});
+    await boot(tester);
+
+    await drag(tester, find.byKey(ValueKey(x)), find.byKey(Key('section-$home')), touch: true, release: false);
+    expect(find.text('No section'), findsOneWidget);
+    await _held!.moveTo(tester.getCenter(find.byKey(const Key('dropNoSection'))));
+    await tester.pump();
+    await _held!.up();
+    await settle(tester);
+
+    expect((await row(tester, x)).sectionId, isNull);
+    expect(find.text('No section'), findsNothing, reason: 'the drop spot is gone once the drag is over');
+
+    await unmount(tester);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.android));
+
+  testWidgets('on a phone, the end of the list takes a held task as the last one in the last section', (tester) async {
+    await seedInbox(tester);
+    late String home;
+    await tester.runAsync(() async => home = await writer().insert('sections', {'list_id': inbox, 'name': 'Home'}));
+    final x = await seedTask(tester, 'X', {'section_id': home, 'sort_order': 1});
+    final loose = await seedTask(tester, 'Loose');
+    await boot(tester);
+
+    final gesture = await tester.startGesture(tester.getCenter(find.byKey(ValueKey(loose))));
+    await tester.pump(kLongPressTimeout + const Duration(milliseconds: 100));
+    await gesture.moveBy(const Offset(0, 12));
+    await tester.pump();
+    // The end-of-list spot appears only once the drag has started, so the first real move starts it and the next finds it.
+    await gesture.moveTo(tester.getCenter(find.byKey(Key('section-$home'))));
+    await tester.pump();
+    expect(find.byKey(const Key('dropEnd')), findsOneWidget);
+    await gesture.moveTo(tester.getCenter(find.byKey(const Key('dropEnd'))));
+    await tester.pump();
+    await gesture.up();
+    await settle(tester);
+
+    expect((await row(tester, loose)).sectionId, home);
+    expect(top(tester, x), lessThan(top(tester, loose)));
+    expect(find.text('Task moved'), findsOneWidget);
+
+    await unmount(tester);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.android));
+
   testWidgets('with the mouse a task is dragged at once, no long press', (tester) async {
     await seedInbox(tester);
     final a = await seedTask(tester, 'A');
