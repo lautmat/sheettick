@@ -9,6 +9,8 @@ import 'package:sheettick/core/db/database.dart';
 import 'package:sheettick/core/providers.dart';
 import 'package:sheettick/core/sync/local_store.dart';
 import 'package:sheettick/core/sync/local_writer.dart';
+import 'package:sheettick/core/tasks/priority.dart';
+import 'package:sheettick/core/tasks/task_status.dart';
 
 import '../support/fake_auth_service.dart';
 
@@ -196,6 +198,106 @@ void main() {
     await tester.tap(find.byKey(const Key('clearSearch')));
     await settle(tester);
     expect(find.textContaining('Type to search'), findsOneWidget);
+    await unmount(tester);
+  });
+
+  testWidgets('checklist item titles are indexed and tapping a match opens the parent task', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(1000, 800));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    late String parentId;
+    await tester.runAsync(() async {
+      final w = writer();
+      final inbox = await w.insert('lists', {'name': 'Inbox', 'is_inbox': true});
+      parentId = await w.insert('tasks', {'list_id': inbox, 'title': 'Weekend trip'});
+      await w.insert('checklist', {'task_id': parentId, 'title': 'Pack rain jacket'});
+    });
+    await tester.pumpWidget(app());
+    await settle(tester);
+    await openSearch(tester);
+
+    await type(tester, 'rain');
+    expect(find.text('Weekend trip'), findsOneWidget);
+    expect(find.text('Checklist: Pack rain jacket'), findsOneWidget);
+
+    await tester.tap(find.byKey(Key('result-$parentId')));
+    await settle(tester);
+    expect(find.text('Weekend trip'), findsWidgets);
+    expect(find.text('Pack rain jacket'), findsOneWidget);
+    await unmount(tester);
+  });
+
+  testWidgets('results can be narrowed by list, tag, priority, and status', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(1000, 800));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.runAsync(() async {
+      final w = writer();
+      final inbox = await w.insert('lists', {'name': 'Inbox', 'is_inbox': true});
+      final work = await w.insert('lists', {'name': 'Work'});
+      await w.insert('tags', {'name': 'urgent'});
+      await w.insert('tags', {'name': 'home'});
+      await w.insert('tasks', {
+        'list_id': inbox,
+        'title': 'Alpha open inbox',
+        'tags': 'home',
+        'priority': Priority.low.value,
+        'status': TaskStatus.open.value,
+      });
+      await w.insert('tasks', {
+        'list_id': work,
+        'title': 'Alpha high work',
+        'tags': 'urgent',
+        'priority': Priority.high.value,
+        'status': TaskStatus.open.value,
+      });
+      await w.insert('tasks', {
+        'list_id': work,
+        'title': 'Alpha done work',
+        'tags': 'urgent',
+        'priority': Priority.high.value,
+        'status': TaskStatus.completed.value,
+      });
+      await w.insert('tasks', {
+        'list_id': inbox,
+        'title': 'Alpha wontdo',
+        'priority': Priority.medium.value,
+        'status': TaskStatus.wontDo.value,
+      });
+    });
+    await tester.pumpWidget(app());
+    await settle(tester);
+    await openSearch(tester);
+
+    const titles = ['Alpha open inbox', 'Alpha high work', 'Alpha done work', 'Alpha wontdo'];
+    Future<void> pickFilter(String key, String label) async {
+      await tester.tap(find.byKey(Key(key)));
+      await settle(tester);
+      await tester.tap(find.text(label).last);
+      await settle(tester);
+    }
+
+    await type(tester, 'alpha');
+    expect(shown(titles), titles.toSet());
+
+    await pickFilter('filterList', 'Work');
+    expect(shown(titles), {'Alpha high work', 'Alpha done work'});
+
+    await pickFilter('filterPriority', 'High');
+    await pickFilter('filterStatus', 'Open');
+    expect(shown(titles), {'Alpha high work'});
+
+    await pickFilter('filterStatus', 'Completed');
+    expect(shown(titles), {'Alpha done work'});
+
+    await tester.tap(find.byKey(const Key('clearFilters')));
+    await settle(tester);
+    await pickFilter('filterStatus', "Won't Do");
+    expect(shown(titles), {'Alpha wontdo'});
+
+    await tester.tap(find.byKey(const Key('clearFilters')));
+    await settle(tester);
+    await pickFilter('filterTag', '#urgent');
+    expect(shown(titles), {'Alpha high work', 'Alpha done work'});
+
     await unmount(tester);
   });
 }

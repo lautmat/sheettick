@@ -116,6 +116,52 @@ void main() {
       expect(toFtsQuery('  -- ( '), isNull);
       expect(toFtsQuery(''), isNull);
     });
+
+    test('matches checklist item titles, follows updates/deletes, and ignores deleted items', () async {
+      await db.into(db.tasks).insert(_task('t1', 'Hardware store'));
+      await db.into(db.tasks).insert(_task('t2', 'Deleted task', deleted: true));
+      await db.into(db.checklist).insert(
+        ChecklistCompanion.insert(
+          id: 'c1',
+          createdAt: _now,
+          updatedAt: _now,
+          taskId: const Value('t1'),
+          title: const Value('Brass screws'),
+        ),
+      );
+      await db.into(db.checklist).insert(
+        ChecklistCompanion.insert(
+          id: 'c2',
+          createdAt: _now,
+          updatedAt: _now,
+          taskId: const Value('t1'),
+          title: const Value('Paintbrush'),
+          deleted: const Value(true),
+        ),
+      );
+      await db.into(db.checklist).insert(
+        ChecklistCompanion.insert(
+          id: 'c3',
+          createdAt: _now,
+          updatedAt: _now,
+          taskId: const Value('t2'),
+          title: const Value('Brass hinge'),
+        ),
+      );
+
+      expect((await db.searchTasks('brass')).map((t) => t.id), ['t1']);
+      expect(await db.matchedChecklistTitles('brass'), {'t1': 'Brass screws'});
+      expect(await db.searchTasks('paintbrush'), isEmpty);
+
+      await (db.update(db.checklist)..where((c) => c.id.equals('c1'))).write(
+        const ChecklistCompanion(title: Value('Copper wire')),
+      );
+      expect(await db.searchTasks('brass'), isEmpty);
+      expect((await db.searchTasks('copper')).map((t) => t.id), ['t1']);
+
+      await (db.delete(db.checklist)..where((c) => c.id.equals('c1'))).go();
+      expect(await db.searchTasks('copper'), isEmpty);
+    });
   });
 
   group('docs/sheet-schema.md is canonical', () {
