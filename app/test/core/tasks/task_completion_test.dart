@@ -87,14 +87,13 @@ void main() {
 
     test('a timed task is written with the offset its zone has on the new day', () async {
       final task = await add({
-        'start_at': '2026-11-07T08:00:00+01:00',
         'due_at': '2026-11-07T09:30:00+01:00',
         'tz': paris,
         'rrule': 'RRULE:FREQ=DAILY',
       });
       final newId = await setTaskStatus(writer, task, TaskStatus.completed, now: now, zone: paris);
       final fresh = (await all()).singleWhere((t) => t.id == newId);
-      expect(fresh.startAt, '2026-11-08T08:00:00+01:00');
+      expect(fresh.startAt, isNull);
       expect(fresh.dueAt, '2026-11-08T09:30:00+01:00');
       expect(fresh.tz, paris);
       expect(fresh.allDay, isFalse);

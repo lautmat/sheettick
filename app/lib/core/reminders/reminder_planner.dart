@@ -58,9 +58,9 @@ int notificationIdOf(String key) {
 /// The reminders to schedule for [tasks]: those of open tasks that are not deleted, from [after] (exclusive) to [until]
 /// (inclusive), earliest first, at most [limit] of them.
 ///
-/// A reminder is relative to the task's anchor: the start when the task has one, else the due. An all-day anchor is
-/// midnight at the start of its day, so the reminder's duration carries the time of day. Times are read on [deviceZone]
-/// the way the app shows them (null: the platform's zone).
+/// A reminder is relative to the task's due, the only date a task has. An all-day due is midnight at the start of its
+/// day, so the reminder's duration carries the time of day. Times are read on [deviceZone] the way the app shows them
+/// (null: the platform's zone).
 ///
 /// A reminder in [snoozes] whose snooze was made for the time it has now is moved to the end of the snooze; one whose
 /// task has since moved to another time is not (the snooze is stale).
@@ -79,17 +79,15 @@ List<PlannedReminder> planReminders(
     final triggers = parseReminders(task.reminders);
     if (triggers.isEmpty) continue;
     final dates = TaskDates.fromRow(
-      startAt: task.startAt,
       dueAt: task.dueAt,
       allDay: task.allDay,
       tz: task.tz,
       deviceZone: deviceZone,
     );
-    final fromStart = dates.start != null;
-    final anchor = dates.start ?? dates.due;
+    final anchor = dates.due;
     if (anchor == null) continue;
     final title = task.title.trim().isEmpty ? 'Untitled task' : task.title.trim();
-    final body = '${fromStart ? 'Starts' : 'Due'} ${_when(anchor, timed: !dates.allDay)}';
+    final body = 'Due ${_when(anchor, timed: !dates.allDay)}';
     for (final trigger in triggers) {
       final original = _instant(anchor, trigger, zone, allDay: dates.allDay);
       final key = '${task.id}|${trigger.format()}';

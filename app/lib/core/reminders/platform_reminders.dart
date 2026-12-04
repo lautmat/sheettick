@@ -272,7 +272,7 @@ class _PluginAlarmPort implements AlarmPort {
           taskActions ? _androidChannelId : _androidDailyChannelId,
           taskActions ? 'Reminders' : 'Daily alert',
           channelDescription:
-              taskActions ? 'Reminders for tasks with a start or due date' : 'What is due today, once a day',
+              taskActions ? 'Reminders for tasks with a due date' : 'What is due today, once a day',
           importance: Importance.high,
           priority: Priority.high,
           category: AndroidNotificationCategory.reminder,

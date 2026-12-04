@@ -23,8 +23,8 @@ enum SkipOutcome {
 bool canSkipOccurrence(Task task) {
   if (task.status != TaskStatus.open.value) return false;
   if (parseRrule(task.rrule) == null) return false;
-  final dates = TaskDates.fromRow(startAt: task.startAt, dueAt: task.dueAt, allDay: task.allDay, tz: task.tz);
-  return (dates.due ?? dates.start) != null;
+  final dates = TaskDates.fromRow(dueAt: task.dueAt, allDay: task.allDay, tz: task.tz);
+  return dates.due != null;
 }
 
 String _day(DateTime d) =>
@@ -43,13 +43,12 @@ Future<SkipOutcome> skipOccurrence(LocalWriter writer, Task task, {required Stri
   return writer.store.transaction(() async {
     if (!canSkipOccurrence(task)) return SkipOutcome.cannotSkip;
     final dates = TaskDates.fromRow(
-      startAt: task.startAt,
       dueAt: task.dueAt,
       allDay: task.allDay,
       tz: task.tz,
       deviceZone: zone,
     );
-    final anchor = (dates.due ?? dates.start)!;
+    final anchor = dates.due!;
     final next = nextOccurrence(
       rrule: task.rrule,
       repeatFrom: RepeatFrom.due,

@@ -17,7 +17,7 @@ Column order in the Sheet follows this document; the app locates columns by head
 | All-day dates | `YYYY-MM-DD` and `all_day = TRUE`. |
 | Booleans | `TRUE` / `FALSE` (Sheets native). |
 | Lists of values | `tags`: comma-separated tag names. `reminders`, `ex_dates`, `skipped_dates`: JSON arrays. |
-| Reminders | JSON array of iCal triggers relative to start/due, TickTick style: `["TRIGGER:-PT15M","TRIGGER:PT0S"]`. |
+| Reminders | JSON array of iCal triggers relative to the due, TickTick style: `["TRIGGER:-PT15M","TRIGGER:PT0S"]`. |
 | Recurrence | RFC 5545 rule string, e.g. `RRULE:FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,TH`. |
 | Markdown | `content` and `note` fields hold Markdown. Long text is fine (Sheets cell limit: 50,000 chars). |
 
@@ -45,8 +45,8 @@ Column order in the Sheet follows this document; the app locates columns by head
 | `content` | markdown | Description / notes. |
 | `priority` | int | `0` none, `1` low, `3` medium, `5` high (TickTick values). |
 | `status` | int | `0` open, `2` completed, `-1` won't do. |
-| `start_at` | datetime/date | |
-| `due_at` | datetime/date | |
+| `start_at` | datetime/date | Not used by the app: written empty, never read. Kept so the layout does not change (see Dates). |
+| `due_at` | datetime/date | The task's one date. |
 | `all_day` | boolean | |
 | `duration_min` | int | Optional; for timed blocks. |
 | `tz` | text | IANA time zone, empty = floating (follows device). |
@@ -61,15 +61,17 @@ Column order in the Sheet follows this document; the app locates columns by head
 | `completed_at` | timestamp | |
 | + sync columns | | |
 
-**Dates.** `start_at` and `due_at` share `all_day` and `tz`, so both are all-day dates or both are timed values.
-An all-day task stores `YYYY-MM-DD` in each and leaves `tz` empty. A timed task stores ISO 8601 with the offset the zone
-had at that moment (`2026-11-07T09:00:00+01:00`) and the IANA zone in `tz` (`Europe/Paris`); the app reads it back on the
-device's own zone, so the instant is kept and the clock time follows the traveller. A timed value with an empty `tz` is
-floating: it reads as the clock time written, whatever its offset. Text in either cell that is not a real date reads as
-no date and is left untouched until the task's dates are edited.
+**Dates.** A task has one date, `due_at`. The app has no start date: it writes `start_at` empty and never reads it, so a
+`start_at` already in the Sheet is ignored, and it is cleared the next time the task's dates are edited. `start_at` stays
+in the layout so existing Sheets keep their columns. An all-day task stores `YYYY-MM-DD` in `due_at` with `all_day` TRUE
+and leaves `tz` empty. A timed task stores ISO 8601 with the offset the zone had at that moment
+(`2026-11-07T09:00:00+01:00`) and the IANA zone in `tz` (`Europe/Paris`); the app reads it back on the device's own zone,
+so the instant is kept and the clock time follows the traveller. A timed value with an empty `tz` is floating: it reads as
+the clock time written, whatever its offset. Text in `due_at` that is not a real date reads as no date and is left
+untouched until the task's dates are edited.
 
-**Reminders.** `reminders` is a JSON array of iCal durations, each relative to the task's start, or to its due when it
-has no start (`PT0S` at the moment, `-PT15M` fifteen minutes before, `-P1D` one day before). A timed moment is the
+**Reminders.** `reminders` is a JSON array of iCal durations, each relative to the task's due (`PT0S` at the moment,
+`-PT15M` fifteen minutes before, `-P1D` one day before). A timed moment is the
 instant above. An all-day moment is midnight at the start of the day on the device's zone, so its trigger holds the
 time of day, as TickTick writes it: `PT9H` is 9:00 that day, `-PT15H` is 9:00 the day before. Whole days count on the
 calendar (so "1 day before" keeps its clock time across a daylight-saving change); the rest is an exact length of time.
@@ -77,11 +79,10 @@ The app writes `TRIGGER:` before each duration and reads it with or without. Unr
 undeleted tasks have reminders.
 
 **Recurrence.** `rrule` holds an RFC 5545 rule (`RRULE:FREQ=WEEKLY;BYDAY=MO,TH`; the `RRULE:` label is optional when
-reading). A task repeats from its due, or from its start when it has no due. Finishing an open repeating task (completing
+reading). A task repeats from its due; a task with no due does not repeat. Finishing an open repeating task (completing
 it, or marking it won't do) creates the next one as a new row: a copy with the same list, section, priority, tags, notes,
-reminders, `rrule`, `repeat_from` and `ex_dates`, open, with its checklist unticked, and its start and due moved on
-together. The finished task's own `rrule` is cleared, so only the live task repeats and reopening the old one starts no
-second series. With `repeat_from = DUE` the next due is the next occurrence of the rule after both the task's due and
+reminders, `rrule`, `repeat_from` and `ex_dates`, open, with its checklist unticked, and its due moved on. The finished task's own `rrule` is cleared, so only the live task
+repeats and reopening the old one starts no second series. With `repeat_from = DUE` the next due is the next occurrence of the rule after both the task's due and
 the moment it was finished, so a task finished late does not return already overdue. With `COMPLETION` the rule is
 counted from the day it was finished, at the task's time of day (every 3 days means 3 days after finishing). Occurrences
 on a day listed in `ex_dates` (`YYYY-MM-DD`, or an ISO date-time whose day counts) are skipped. A rule with `COUNT` counts
@@ -104,7 +105,7 @@ or the trigger move the reminder to another time, the snooze no longer applies.
 Both are written by the app when the user picks them in the list's Sort and group dialog, so they sync like any other
 list field; an unknown value reads as the empty one. While a list is grouped its sections are not shown (the tasks keep
 their `section_id`). Open tasks always come before done ones. Sorting is stable: tasks the sort cannot tell apart stay
-in manual order. `due` puts the earliest due (else start) first and tasks with no date last, `priority` puts high
+in manual order. `due` puts the earliest due first and tasks with no due last, `priority` puts high
 first, `created` puts the newest first.
 
 ### `folders`

@@ -240,13 +240,13 @@ void main() {
     await unmount(tester);
   });
 
-  testWidgets('list rows show Today, Yesterday and Starts, and a past due is red only while the task is open', (tester) async {
+  testWidgets('list rows show Today, Yesterday and Tomorrow, and a past due is red only while the task is open', (tester) async {
     final inbox = await seedInbox(tester);
     late String doneId;
     await tester.runAsync(() async {
       await writer().insert('tasks', {'list_id': inbox, 'title': 'A today', 'due_at': dayText(0), 'all_day': true, 'sort_order': 1});
       await writer().insert('tasks', {'list_id': inbox, 'title': 'B late', 'due_at': dayText(-1), 'all_day': true, 'sort_order': 2});
-      await writer().insert('tasks', {'list_id': inbox, 'title': 'C later', 'start_at': dayText(1), 'all_day': true, 'sort_order': 3});
+      await writer().insert('tasks', {'list_id': inbox, 'title': 'C later', 'due_at': dayText(1), 'all_day': true, 'sort_order': 3});
       doneId = await writer().insert('tasks', {
         'list_id': inbox,
         'title': 'D done',
@@ -270,7 +270,7 @@ void main() {
     expect(due('A today').style?.color, isNot(error));
     expect(due('B late').data, 'Yesterday');
     expect(due('B late').style?.color, error);
-    expect(due('C later').data, 'Starts Tomorrow');
+    expect(due('C later').data, 'Tomorrow');
     expect(due('C later').style?.color, isNot(error));
     expect(due('D done').data, 'Yesterday');
     expect(due('D done').style?.color, isNot(error));
@@ -278,6 +278,69 @@ void main() {
     // A task with no dates has no due line.
     final none = find.ancestor(of: find.text('E none'), matching: find.byType(ListTile)).first;
     expect(find.descendant(of: none, matching: find.textContaining('Today')), findsNothing);
+    await unmount(tester);
+  });
+
+  testWidgets('Tomorrow in the dialog sets the due to tomorrow, with no start field', (tester) async {
+    final inbox = await seedInbox(tester);
+    await tester.runAsync(() => writer().insert('tasks', {'list_id': inbox, 'title': 'Pay rent'}));
+    await tester.pumpWidget(app());
+    await settle(tester);
+    await openTask(tester, 'Pay rent');
+
+    await openDatesDialog(tester);
+    expect(find.text('Start'), findsNothing);
+    await tester.tap(find.byKey(const Key('dueTomorrow')));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('datesDone')));
+    await animate(tester);
+    await settle(tester);
+
+    final task = await onlyTask(tester);
+    expect(task.dueAt, dayText(1));
+    expect(task.allDay, isTrue);
+    expect(task.startAt, isNull);
+    await unmount(tester);
+  });
+
+  testWidgets('Next Monday in the dialog sets the due to the coming Monday', (tester) async {
+    final inbox = await seedInbox(tester);
+    await tester.runAsync(() => writer().insert('tasks', {'list_id': inbox, 'title': 'Pay rent'}));
+    await tester.pumpWidget(app());
+    await settle(tester);
+    await openTask(tester, 'Pay rent');
+
+    await openDatesDialog(tester);
+    await tester.tap(find.byKey(const Key('dueNextMonday')));
+    await tester.pump();
+    expect(tester.widget<ChoiceChip>(find.byKey(const Key('dueNextMonday'))).selected, isTrue);
+    await tester.tap(find.byKey(const Key('datesDone')));
+    await animate(tester);
+    await settle(tester);
+
+    final task = await onlyTask(tester);
+    expect(task.dueAt, ymd(nextMonday(today())));
+    expect(task.allDay, isTrue);
+    await unmount(tester);
+  });
+
+  testWidgets('Today in the dialog sets the due to today, and a timed due keeps its time', (tester) async {
+    final inbox = await seedInbox(tester);
+    await tester.runAsync(
+      () => writer().insert('tasks', {'list_id': inbox, 'title': 'Call the bank', 'due_at': dayText(3), 'all_day': true}),
+    );
+    await tester.pumpWidget(app());
+    await settle(tester);
+    await openTask(tester, 'Call the bank');
+
+    await openDatesDialog(tester);
+    await tester.tap(find.byKey(const Key('dueToday')));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('datesDone')));
+    await animate(tester);
+    await settle(tester);
+
+    expect((await onlyTask(tester)).dueAt, dayText(0));
     await unmount(tester);
   });
 

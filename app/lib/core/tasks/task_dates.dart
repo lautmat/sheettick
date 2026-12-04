@@ -28,18 +28,27 @@ DateTime dayOf(DateTime wall) => DateTime.utc(wall.year, wall.month, wall.day);
 /// Whole calendar days from the day of [from] to the day of [to]; negative when [to] is earlier.
 int daysBetween(DateTime from, DateTime to) => dayOf(to).difference(dayOf(from)).inDays;
 
+/// [day] as `YYYY-MM-DD`, the day of its wall-clock reading.
+String isoDay(DateTime day) => _dayText(day);
+
+/// The Monday after the day of [todayWall] (a wall-clock reading), as a UTC midnight. Never today, even when today is a
+/// Monday: that gives the Monday a week on.
+DateTime nextMonday(DateTime todayWall) {
+  final today = dayOf(todayWall);
+  return today.add(Duration(days: 8 - today.weekday));
+}
+
 /// What a list says about when a task is due: the date it shows and how it stands against now.
 class DateHeadline {
   const DateHeadline({
     required this.wall,
     required this.today,
     required this.timed,
-    required this.isDue,
     required this.days,
     required this.overdue,
   });
 
-  /// The due moment, or the start when the task has no due.
+  /// The due moment.
   final DateTime wall;
 
   /// Today's wall-clock reading where the dates are shown.
@@ -48,40 +57,35 @@ class DateHeadline {
   /// False for an all-day task: only the day of [wall] is meaningful.
   final bool timed;
 
-  /// False when [wall] is the start because the task has no due.
-  final bool isDue;
-
   /// Calendar days from today to [wall]: 0 is today, -1 yesterday.
   final int days;
 
-  /// A due day that has gone by, or a due time that has passed. Never true for a start.
+  /// A due day that has gone by, or a due time that has passed.
   final bool overdue;
 }
 
-/// A task's start and due, as the `start_at`, `due_at`, `all_day` and `tz` columns hold them (see
-/// `docs/sheet-schema.md`).
+/// A task's due, as the `due_at`, `all_day` and `tz` columns hold it (see `docs/sheet-schema.md`).
 ///
 /// A moment is a wall-clock reading, the year to the minute, held in a UTC [DateTime] only as a container: its
-/// `isUtc` flag means nothing. Start and due share `all_day` and `tz`, as the columns do, so both are all-day dates or
-/// both are timed. An all-day value is a calendar day and has no zone. A timed value is stored with its offset and the
-/// IANA zone it was set in, so its instant is exact, and it is read back in [zone], the zone of the device showing
-/// it. A timed value with no `tz` is floating: it reads the same on every device, whatever offset was written.
+/// `isUtc` flag means nothing. An all-day due is a calendar day and has no zone. A timed due is stored with its offset
+/// and the IANA zone it was set in, so its instant is exact, and it is read back in [zone], the zone of the device
+/// showing it. A timed value with no `tz` is floating: it reads the same on every device, whatever offset was written.
+///
+/// The app has no start date. `start_at` is written empty and is not read, so a task has one date, its due.
 ///
 /// Reading never throws. Text that is not a date reads as no date, and the cell is left alone until the user edits it.
 class TaskDates {
-  const TaskDates({this.start, this.due, this.allDay = false, this.zone});
+  const TaskDates({this.due, this.allDay = false, this.zone});
 
-  /// Reads the columns of a task row. [deviceZone] is the IANA name of the zone to show times in; null shows them in
-  /// the zone the platform reports.
-  factory TaskDates.fromRow({String? startAt, String? dueAt, bool allDay = false, String? tz, String? deviceZone}) {
-    final start = _parse(startAt);
+  /// Reads the due of a task row. [deviceZone] is the IANA name of the zone to show times in; null shows them in the
+  /// zone the platform reports.
+  factory TaskDates.fromRow({String? dueAt, bool allDay = false, String? tz, String? deviceZone}) {
     final due = _parse(dueAt);
     // A date with no time in a row that says timed is an all-day date: the text is what the user can see in the Sheet.
-    final allDayRow = allDay || (start?.dateOnly ?? false) || (due?.dateOnly ?? false);
+    final allDayRow = allDay || (due?.dateOnly ?? false);
     if (allDayRow) {
-      // The days have no zone of their own, but "today" is read where the device is, so the zone is kept for that.
+      // The day has no zone of its own, but "today" is read where the device is, so the zone is kept for that.
       return TaskDates(
-        start: start == null ? null : dayOf(start.wall),
         due: due == null ? null : dayOf(due.wall),
         allDay: true,
         zone: locationOf(deviceZone)?.name,
@@ -89,112 +93,69 @@ class TaskDates {
     }
     final writer = locationOf(tz);
     final shown = locationOf(deviceZone);
-    return TaskDates(
-      start: start == null ? null : _shown(start, writer, shown),
-      due: due == null ? null : _shown(due, writer, shown),
-      zone: shown?.name,
-    );
+    return TaskDates(due: due == null ? null : _shown(due, writer, shown), zone: shown?.name);
   }
-
-  /// The start, or null.
-  final DateTime? start;
 
   /// The due, or null.
   final DateTime? due;
 
-  /// Both moments are calendar days with no time.
+  /// The due is a calendar day with no time.
   final bool allDay;
 
   /// The IANA zone the times are in, or for all-day dates the zone "today" is read in; null when the device's zone is
   /// not known.
   final String? zone;
 
-  bool get isEmpty => start == null && due == null;
+  bool get isEmpty => due == null;
 
-  /// This with [start] set. A due that would fall before it moves to it, so the two never run backwards.
-  TaskDates withStart(DateTime? start) {
-    final due = this.due;
-    return TaskDates(
-      start: start,
-      due: start != null && due != null && due.isBefore(start) ? start : due,
-      allDay: allDay,
-      zone: zone,
-    );
-  }
-
-  /// This with [due] set. A start that would fall after it moves to it.
-  TaskDates withDue(DateTime? due) {
-    final start = this.start;
-    return TaskDates(
-      start: due != null && start != null && start.isAfter(due) ? due : start,
-      due: due,
-      allDay: allDay,
-      zone: zone,
-    );
-  }
+  /// This with [due] set.
+  TaskDates withDue(DateTime? due) => TaskDates(due: due, allDay: allDay, zone: zone);
 
   /// This as all-day dates (the time of day dropped) or as timed ones (a moment with no time gets [defaultHour]:00).
   TaskDates withAllDay(bool allDay, {int defaultHour = 9}) {
     if (allDay == this.allDay) return this;
-    DateTime? convert(DateTime? m) {
-      if (m == null) return null;
-      return allDay ? dayOf(m) : DateTime.utc(m.year, m.month, m.day, defaultHour);
-    }
-
-    return TaskDates(start: convert(start), due: convert(due), allDay: allDay, zone: zone);
+    final m = due;
+    final converted = m == null ? null : (allDay ? dayOf(m) : DateTime.utc(m.year, m.month, m.day, defaultHour));
+    return TaskDates(due: converted, allDay: allDay, zone: zone);
   }
 
-  /// The values to write to the row. No dates at all clears the four columns.
+  /// The values to write to the row. The app has no start date, so `start_at` is always written empty. No due at all
+  /// clears the columns.
   ///
-  /// All-day dates are written as `YYYY-MM-DD` with `all_day` true and no `tz`. Timed ones are written as ISO 8601
-  /// with the offset [zone] has at that moment, and `tz` is [zone]. With no known zone the offset is the platform's and
-  /// `tz` is empty, which makes the value floating.
+  /// An all-day due is written as `YYYY-MM-DD` with `all_day` true and no `tz`. A timed one is written as ISO 8601 with
+  /// the offset [zone] has at that moment, and `tz` is [zone]. With no known zone the offset is the platform's and `tz`
+  /// is empty, which makes the value floating.
   Map<String, Object?> toFields() {
     if (isEmpty) return {'start_at': null, 'due_at': null, 'all_day': false, 'tz': null};
     if (allDay) {
-      return {
-        'start_at': start == null ? null : _dayText(start!),
-        'due_at': due == null ? null : _dayText(due!),
-        'all_day': true,
-        'tz': null,
-      };
+      return {'start_at': null, 'due_at': _dayText(due!), 'all_day': true, 'tz': null};
     }
     final location = locationOf(zone);
-    return {
-      'start_at': _timed(start, location),
-      'due_at': _timed(due, location),
-      'all_day': false,
-      'tz': location?.name,
-    };
+    return {'start_at': null, 'due_at': _timed(due, location), 'all_day': false, 'tz': location?.name};
   }
 
   /// The wall-clock reading of the instant [now] where these dates are shown.
   DateTime wallOf(DateTime now) => _wall(now.toUtc(), locationOf(zone));
 
-  /// The date a list row shows for [now]: the due, else the start. Null when there is neither.
+  /// The due as a list row shows it for [now], or null when the task has no due.
   DateHeadline? headline(DateTime now) {
-    final isDue = due != null;
-    final wall = due ?? start;
+    final wall = due;
     if (wall == null) return null;
     final today = wallOf(now);
     final days = daysBetween(today, wall);
-    final overdue = isDue && (allDay ? days < 0 : wall.isBefore(today));
-    return DateHeadline(wall: wall, today: today, timed: !allDay, isDue: isDue, days: days, overdue: overdue);
+    final overdue = allDay ? days < 0 : wall.isBefore(today);
+    return DateHeadline(wall: wall, today: today, timed: !allDay, days: days, overdue: overdue);
   }
 
   @override
   bool operator ==(Object other) =>
-      other is TaskDates &&
-      other.start == start &&
-      other.due == due &&
-      other.allDay == allDay &&
-      other.zone == zone;
+      other is TaskDates && other.due == due && other.allDay == allDay && other.zone == zone;
 
   @override
-  int get hashCode => Object.hash(start, due, allDay, zone);
+  int get hashCode => Object.hash(due, allDay, zone);
 
   @override
-  String toString() => 'TaskDates(start: $start, due: $due, allDay: $allDay, zone: $zone)';
+  String toString() => 'TaskDates(due: $due, allDay: $allDay, zone: $zone)';
 }
 
 /// A cell read as a date: its wall-clock fields, the offset it was written with, and whether it had no time.
@@ -205,7 +166,7 @@ final _dateTime = RegExp(
   r'^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?\s*(Z|[+-]\d{2}(?::?\d{2})?)?$',
 );
 
-/// Reads the text of a `start_at` or `due_at` cell. Null for a blank cell and for text that is not a real date.
+/// Reads the text of a `due_at` cell. Null for a blank cell and for text that is not a real date.
 _Parsed? _parse(String? text) {
   final value = text?.trim() ?? '';
   if (value.isEmpty) return null;

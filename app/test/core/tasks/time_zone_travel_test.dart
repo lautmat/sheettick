@@ -46,7 +46,6 @@ void main() {
   }) => device.addTask('Task', extra: {...dates.toFields(), ...extra});
 
   TaskDates read(Task t, String zone) => TaskDates.fromRow(
-    startAt: t.startAt,
     dueAt: t.dueAt,
     allDay: t.allDay,
     tz: t.tz,
@@ -101,25 +100,17 @@ void main() {
     });
 
     test('through the Sheet, on a second device in another zone', () async {
-      final id = await add(
-        TaskDates(
-          start: DateTime.utc(2026, 12, 31),
-          due: DateTime.utc(2027, 1, 1),
-          allDay: true,
-          zone: kiritimati,
-        ),
-      );
+      final id = await add(TaskDates(due: DateTime.utc(2027, 1, 1), allDay: true, zone: kiritimati));
       await device.sync();
       final other = await TestDevice.create(backend, id: 'and-0002');
       addTearDown(other.close);
       await other.sync();
 
       final row = await taskRow(other, id);
-      expect(row.startAt, '2026-12-31');
+      expect(row.startAt, isNull);
       expect(row.dueAt, '2027-01-01');
       for (final zone in zones) {
         final dates = read(row, zone);
-        expect(dates.start, DateTime.utc(2026, 12, 31), reason: zone);
         expect(dates.due, DateTime.utc(2027, 1, 1), reason: zone);
       }
 

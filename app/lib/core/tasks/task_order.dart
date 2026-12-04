@@ -41,7 +41,7 @@ enum TaskGroup {
 /// [tasks] in the order [order] says. The sort is stable, and ties are left in the order given, which is the list's own
 /// manual order, so each choice only reorders what it can tell apart. Open tasks always stay ahead of done ones.
 ///
-/// - Due date: earliest first, going by the due and else the start; tasks with no date last.
+/// - Due date: earliest first; tasks with no due last.
 /// - Priority: high first.
 /// - Created: newest first.
 /// - Title: A to Z, ignoring case.

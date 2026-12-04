@@ -42,7 +42,6 @@ Future<String?> setTaskStatus(
   return writer.store.transaction(() async {
     final finishing = task.status == TaskStatus.open.value && status != TaskStatus.open;
     final dates = TaskDates.fromRow(
-      startAt: task.startAt,
       dueAt: task.dueAt,
       allDay: task.allDay,
       tz: task.tz,

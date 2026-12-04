@@ -72,10 +72,10 @@ const _maxLooked = 2000;
 /// null when the series is over: the rule cannot be read, it has no occurrence left, the task has no date, or it ran out
 /// of `COUNT`.
 ///
-/// The task's own moment is its due, or its start when it has no due. With [RepeatFrom.due] the next one is the next
-/// occurrence of the rule after that moment and after [completedWall], so a task finished late does not come back
-/// already overdue many times over. With [RepeatFrom.completion] the rule is counted from the day it was finished
-/// (at the same time of day). Occurrences on a day in [exDates] are skipped. The start keeps its distance from the due.
+/// The task's own moment is its due. With [RepeatFrom.due] the next one is the next occurrence of the rule after that
+/// moment and after [completedWall], so a task finished late does not come back already overdue many times over. With
+/// [RepeatFrom.completion] the rule is counted from the day it was finished (at the same time of day). Occurrences on a
+/// day in [exDates] are skipped.
 NextOccurrence? nextOccurrence({
   required String? rrule,
   required RepeatFrom repeatFrom,
@@ -86,9 +86,7 @@ NextOccurrence? nextOccurrence({
   final rule = parseRrule(rrule);
   if (rule == null) return null;
   final due = dates.due;
-  final start = dates.start;
-  final anchor = due ?? start;
-  if (anchor == null) return null;
+  if (due == null) return null;
   final left = rule.count;
   if (left != null && left <= 1) return null;
 
@@ -96,12 +94,12 @@ NextOccurrence? nextOccurrence({
   final DateTime from;
   final DateTime after;
   if (repeatFrom == RepeatFrom.completion) {
-    from = dates.allDay ? completedDay : DateTime.utc(completedDay.year, completedDay.month, completedDay.day, anchor.hour, anchor.minute);
+    from = dates.allDay ? completedDay : DateTime.utc(completedDay.year, completedDay.month, completedDay.day, due.hour, due.minute);
     after = from;
   } else {
-    from = anchor;
+    from = due;
     final completed = dates.allDay ? completedDay : DateTime.utc(completedWall.year, completedWall.month, completedWall.day, completedWall.hour, completedWall.minute);
-    after = completed.isAfter(anchor) ? completed : anchor;
+    after = completed.isAfter(due) ? completed : due;
   }
 
   final skipped = exDays(exDates);
@@ -115,13 +113,8 @@ NextOccurrence? nextOccurrence({
   }
   if (next == null) return null;
 
-  final shift = next.difference(anchor);
-  final nextDates = TaskDates(
-    start: start?.add(shift),
-    due: due?.add(shift),
-    allDay: dates.allDay,
-    zone: dates.zone,
-  );
+  final shift = next.difference(due);
+  final nextDates = TaskDates(due: due.add(shift), allDay: dates.allDay, zone: dates.zone);
   var text = rrule!.trim();
   if (left != null) text = text.replaceFirst(RegExp(r'COUNT=\d+', caseSensitive: false), 'COUNT=${left - 1}');
   return NextOccurrence(dates: nextDates, rrule: text);

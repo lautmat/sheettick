@@ -1,8 +1,8 @@
 // Pure helpers for the watch endpoint (WebApp.js). No Apps Script services in here, so `node --test` can run them.
 //
-// "Today" is the app's Today list (app/lib/core/tasks/smart_lists.dart): open, undeleted tasks whose due day, or start
-// day when there is no due, is today or already past. Dates are read as the app reads them (core/tasks/task_dates.dart),
-// in the watch's zone, which the watch sends as its current UTC offset.
+// "Today" is the app's Today list (app/lib/core/tasks/smart_lists.dart): open, undeleted tasks whose due day is today
+// or already past. Dates are read as the app reads them (core/tasks/task_dates.dart), in the watch's zone, which the
+// watch sends as its current UTC offset.
 
 var WATCH_MAX_TASKS = 15;
 var WATCH_TITLE_MAX = 40;
@@ -22,7 +22,7 @@ function isTrue(value) {
 }
 
 /**
- * A `start_at` or `due_at` cell: {wall, offset, dateOnly}, where `wall` is the clock reading as epoch milliseconds
+ * A `due_at` cell: {wall, offset, dateOnly}, where `wall` is the clock reading as epoch milliseconds
  * read as if UTC and `offset` the minutes east of UTC it was written with (null when it has none). Null for a blank
  * cell and for text that is not a real moment.
  */
@@ -61,18 +61,16 @@ function offsetMinutes_(text) {
 }
 
 /**
- * Where a task sits on the watch: {wall, timed} for its due, else its start, as a clock reading on the watch (epoch
- * milliseconds read as UTC), or null when it has no date. `tzoSec` is the watch's offset from UTC in seconds.
- * An all-day row (all_day, or either cell without a time) is its day. A timed value with a zone and an offset is an
- * instant, shown at the watch's offset; one with no zone is floating and reads as written. (The app also places a
- * zoned value written without an offset by its zone; the app never writes one, so here it reads as written.)
+ * Where a task sits on the watch: {wall, timed} for its due, as a clock reading on the watch (epoch milliseconds read
+ * as UTC), or null when it has no due (`start_at` is ignored, as in the app). `tzoSec` is the watch's offset from UTC
+ * in seconds. An all-day row (`all_day`, or a due cell without a time) is its day. A timed value with a zone and an
+ * offset is an instant, shown at the watch's offset; one with no zone is floating and reads as written. (The app also
+ * places a zoned value written without an offset by its zone; the app never writes one, so here it reads as written.)
  */
 function watchMoment(row, tzoSec) {
-  var start = parseDateCell(row.start_at);
-  var due = parseDateCell(row.due_at);
-  var allDay = isTrue(row.all_day) || (start && start.dateOnly) || (due && due.dateOnly);
-  var p = due || start;
+  var p = parseDateCell(row.due_at);
   if (!p) return null;
+  var allDay = isTrue(row.all_day) || p.dateOnly;
   if (allDay) return { wall: Math.floor(p.wall / DAY_MS) * DAY_MS, timed: false };
   if (!cellText(row.tz).trim() || p.offset === null) return { wall: p.wall, timed: true };
   return { wall: p.wall - p.offset * 60000 + tzoSec * 1000, timed: true };

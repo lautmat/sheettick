@@ -145,8 +145,8 @@ void main() {
     await seedInbox(tester);
     const longTitle = 'A long title that would take three or four lines on a phone if nothing held it back at all';
     final crowded = await seedTask(tester, longTitle, {
-      // Timed and starting only: the longest date a row can say.
-      'start_at': '2027-02-24T23:45:00+01:00',
+      // Timed, with a due only: the longest date a row can say.
+      'due_at': '2027-02-24T23:45:00+01:00',
       'tz': zone,
       'reminders': '["TRIGGER:PT0S"]',
       'rrule': 'RRULE:FREQ=DAILY',

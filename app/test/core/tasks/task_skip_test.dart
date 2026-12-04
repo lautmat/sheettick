@@ -80,16 +80,14 @@ void main() {
     expect(jsonDecode(after.exDates!), ['2026-11-20', '2026-12-01', '2026-12-02']);
   });
 
-  test('a timed task keeps its time of day, and a start keeps its distance from the due', () async {
+  test('a timed task keeps its time of day', () async {
     final task = await add({
-      'start_at': '2026-12-01T08:00:00+01:00',
       'due_at': '2026-12-01T09:30:00+01:00',
       'tz': paris,
       'rrule': 'RRULE:FREQ=WEEKLY;BYDAY=TU',
     });
     await skipOccurrence(writer, task, zone: paris);
     final after = await reload(task);
-    expect(after.startAt, '2026-12-08T08:00:00+01:00');
     expect(after.dueAt, '2026-12-08T09:30:00+01:00');
     expect(after.allDay, isFalse);
     expect(after.tz, paris);

@@ -64,19 +64,16 @@ void main() {
       expect(n.dates.due, w(2027, 11, 15));
     });
 
-    test('a timed task keeps its time of day, and its start keeps its distance from the due', () {
-      final dates = TaskDates(start: w(2026, 11, 7, 8), due: w(2026, 11, 7, 9, 30), zone: 'Europe/Paris');
+    test('a timed task keeps its time of day and its zone', () {
+      final dates = TaskDates(due: w(2026, 11, 7, 9, 30), zone: 'Europe/Paris');
       final n = next('RRULE:FREQ=DAILY', dates, completed: w(2026, 11, 7, 9, 45))!;
       expect(n.dates.due, w(2026, 11, 8, 9, 30));
-      expect(n.dates.start, w(2026, 11, 8, 8));
       expect(n.dates.allDay, isFalse);
       expect(n.dates.zone, 'Europe/Paris');
     });
 
-    test('a task with only a start repeats from the start', () {
-      final n = next('RRULE:FREQ=DAILY', TaskDates(start: w(2026, 11, 7), allDay: true), completed: w(2026, 11, 7, 9))!;
-      expect(n.dates.start, w(2026, 11, 8));
-      expect(n.dates.due, isNull);
+    test('a task with no due has nothing to repeat from', () {
+      expect(next('RRULE:FREQ=DAILY', const TaskDates(allDay: true), completed: w(2026, 11, 7, 9)), isNull);
     });
 
     test('the rule can be written without the RRULE: label, in any case', () {

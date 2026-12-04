@@ -56,7 +56,7 @@ void main() {
     expect((await plan(zone: paris)).single.at, DateTime.utc(2026, 11, 7, 8));
   });
 
-  test('the reminder is relative to the start when there is one, and says so', () async {
+  test('the reminder is relative to the due, whatever start the Sheet holds, and says so', () async {
     await add({
       'start_at': '2026-11-07T08:00:00+01:00',
       'due_at': '2026-11-07T18:00:00+01:00',
@@ -64,8 +64,8 @@ void main() {
       'reminders': fifteenBefore,
     });
     final r = (await plan()).single;
-    expect(r.at, DateTime.utc(2026, 11, 7, 6, 45));
-    expect(r.body, 'Starts 2026-11-07 08:00');
+    expect(r.at, DateTime.utc(2026, 11, 7, 16, 45));
+    expect(r.body, 'Due 2026-11-07 18:00');
   });
 
   test('an all-day task counts from midnight, so the trigger holds the time of day', () async {

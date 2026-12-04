@@ -50,7 +50,7 @@ String repeatLabel(String? rrule, List<RepeatPreset> presets) {
 }
 
 /// The chip on a task's page that shows how it repeats and opens [showRepeatDialog]. A change is written at once. A task
-/// with no start or due has nothing to repeat from, so the chip waits for a date.
+/// with no due has nothing to repeat from, so the chip waits for a date.
 class TaskRepeatChip extends ConsumerWidget {
   const TaskRepeatChip({super.key, required this.task});
 
@@ -74,14 +74,14 @@ class TaskRepeatChip extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final zone = ref.watch(deviceZoneProvider).value;
     final dates = task.dates(zone);
-    final anchor = dates.due ?? dates.start;
+    final anchor = dates.due;
     final repeating = (task.rrule ?? '').trim().isNotEmpty;
     final presets = repeatPresets(anchor ?? DateTime.utc(2000));
     return ActionChip(
       key: const Key('taskRepeat'),
       avatar: Icon(repeating ? Icons.repeat_on : Icons.repeat, size: 18),
       label: Text(repeatLabel(task.rrule, presets)),
-      tooltip: anchor == null ? 'Set a start or due date first' : 'Repeat',
+      tooltip: anchor == null ? 'Set a due date first' : 'Repeat',
       onPressed: anchor == null ? null : () => _edit(context, ref, anchor),
     );
   }

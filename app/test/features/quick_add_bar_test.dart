@@ -11,7 +11,9 @@ import 'package:sheettick/core/db/database.dart';
 import 'package:sheettick/core/providers.dart';
 import 'package:sheettick/core/sync/local_store.dart';
 import 'package:sheettick/core/sync/local_writer.dart';
+import 'package:sheettick/core/tasks/priority.dart';
 import 'package:sheettick/core/tasks/task_dates.dart';
+import 'package:sheettick/features/tasks/task_attributes.dart';
 
 import '../support/fake_auth_service.dart';
 
@@ -270,6 +272,8 @@ void main() {
     bool lit(WidgetTester tester, String key) => tester.widget<FilterChip>(find.byKey(Key(key))).selected;
 
     Future<void> tapChip(WidgetTester tester, String key) async {
+      // The row scrolls sideways, so a chip at its end may be out of sight.
+      await tester.ensureVisible(find.byKey(Key(key)));
       await tester.tap(find.byKey(Key(key)));
       await tester.pump();
     }
@@ -410,6 +414,95 @@ void main() {
       expect(t.title, 'Buy milk');
       expect(t.tags, 'errands');
       expect(t.priority, 3);
+      await unmount(tester);
+    });
+
+    testWidgets('Date opens the calendar and writes the day picked, and a day is kept when the title changes', (tester) async {
+      await seedInbox(tester);
+      await start(tester);
+      await type(tester, 'Renew passport');
+
+      // A day that is neither today nor tomorrow, so the text takes its date rather than a word.
+      final now = const TaskDates(zone: zone).wallOf(DateTime.now());
+      final pick = [10, 20].firstWhere((d) => d != now.day && d != now.day + 1);
+      await tester.ensureVisible(find.byKey(const Key('chipDate')));
+      await tester.tap(find.byKey(const Key('chipDate')));
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.tap(find.text('$pick'));
+      await tester.pump();
+      await tester.tap(find.text('OK'));
+      await settle(tester);
+
+      final picked = DateTime.utc(now.year, now.month, pick);
+      final iso =
+          '${picked.year.toString().padLeft(4, '0')}-${picked.month.toString().padLeft(2, '0')}-${picked.day.toString().padLeft(2, '0')}';
+      expect(fieldText(tester), 'Renew passport $iso');
+
+      await enter(tester);
+      final t = (await tasks(tester)).single;
+      expect(t.title, 'Renew passport');
+      expect(t.dueAt, iso);
+      expect(t.allDay, isTrue);
+      await unmount(tester);
+    });
+
+    testWidgets('Date gives today and tomorrow their words, as the chips do', (tester) async {
+      await seedInbox(tester);
+      await start(tester);
+      await type(tester, 'Water plants');
+
+      final now = const TaskDates(zone: zone).wallOf(DateTime.now());
+      await tester.ensureVisible(find.byKey(const Key('chipDate')));
+      await tester.tap(find.byKey(const Key('chipDate')));
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.tap(find.text('${now.day}'));
+      await tester.pump();
+      await tester.tap(find.text('OK'));
+      await settle(tester);
+
+      expect(fieldText(tester), 'Water plants today');
+      expect(lit(tester, 'chipToday'), isTrue);
+      await unmount(tester);
+    });
+
+    testWidgets('Next Monday writes next monday into the text and lights up, and the task is due that Monday', (tester) async {
+      await seedInbox(tester);
+      await start(tester);
+      await type(tester, 'Renew passport');
+
+      await tapChip(tester, 'chipNextMonday');
+      expect(fieldText(tester), 'Renew passport next monday');
+      expect(lit(tester, 'chipNextMonday'), isTrue);
+      expect(lit(tester, 'chipToday'), isFalse);
+
+      await enter(tester);
+      final t = (await tasks(tester)).single;
+      expect(t.title, 'Renew passport');
+      expect(t.dueAt, isoDay(nextMonday(const TaskDates(zone: zone).wallOf(DateTime.now()))));
+      await unmount(tester);
+    });
+
+    testWidgets('the priority menu shows each level in its colour, as the task page does', (tester) async {
+      await seedInbox(tester);
+      await start(tester);
+      await tester.tap(find.byKey(const Key('addTaskField')));
+      await tester.pump();
+      await tester.ensureVisible(find.byKey(const Key('chipPriority')));
+      await tester.tap(find.byKey(const Key('chipPriority')));
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pump(const Duration(milliseconds: 300));
+
+      // The flag is the item's last icon: a ticked item also has a tick before it.
+      Color? flagColor(String label) => tester
+          .widget<Icon>(find.descendant(of: find.widgetWithText(PopupMenuItem<int>, label), matching: find.byType(Icon)).last)
+          .color;
+      expect(flagColor('High'), priorityColor(Priority.high));
+      expect(flagColor('Medium'), priorityColor(Priority.medium));
+      expect(flagColor('Low'), priorityColor(Priority.low));
+      expect(flagColor('None'), priorityColor(Priority.none));
+      expect(priorityColor(Priority.high), isNot(priorityColor(Priority.low)));
       await unmount(tester);
     });
 

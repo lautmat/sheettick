@@ -39,16 +39,18 @@ test('an all-day row is its day, whatever time a cell carries', () => {
   const m = watchMoment(task({ due_at: '2026-11-24T18:00:00+01:00', all_day: true }), PARIS_WINTER);
   assert.deepEqual(m, { wall: Date.UTC(2026, 10, 24), timed: false });
   // A date with no time in a row that says timed is all-day too.
-  assert.equal(watchMoment(task({ start_at: '2026-11-24T09:00:00+01:00', due_at: '2026-11-26' }), 0).timed, false);
+  assert.equal(watchMoment(task({ due_at: '2026-11-26' }), 0).timed, false);
 });
 
-test('the due counts, else the start', () => {
+test('only due_at counts; start_at is ignored', () => {
   const both = task({ start_at: '2026-11-20', due_at: '2026-11-28', all_day: true });
   assert.equal(watchMoment(both, 0).wall, Date.UTC(2026, 10, 28));
+  const timedWithDateOnlyStart = task({ start_at: '2026-11-20', due_at: '2026-11-24T09:00:00+01:00', tz: 'Europe/Paris' });
+  assert.equal(watchMoment(timedWithDateOnlyStart, PARIS_WINTER).timed, true);
   const startOnly = task({ start_at: '2026-11-20', all_day: true });
-  assert.equal(watchMoment(startOnly, 0).wall, Date.UTC(2026, 10, 20));
+  assert.equal(watchMoment(startOnly, 0), null);
   const badDue = task({ start_at: '2026-11-20', due_at: 'soon', all_day: true });
-  assert.equal(watchMoment(badDue, 0).wall, Date.UTC(2026, 10, 20));
+  assert.equal(watchMoment(badDue, 0), null);
   assert.equal(watchMoment(task({}), 0), null);
 });
 
