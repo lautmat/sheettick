@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/auth/auth_controller.dart';
@@ -27,6 +28,7 @@ import '../common/theme.dart';
 import '../common/undo.dart';
 import '../desktop/desktop_menu.dart';
 import '../desktop/desktop_providers.dart';
+import '../desktop/keyboard_shortcuts.dart';
 import '../lists/lists_providers.dart';
 import '../reminders/daily_alert_dialog.dart';
 import 'background_sync_status.dart';
@@ -62,11 +64,20 @@ class InboxScreen extends ConsumerStatefulWidget {
 }
 
 class _InboxScreenState extends ConsumerState<InboxScreen> {
+  bool _onKey(KeyEvent event) => handleInboxKeyEvent(context, ref, event);
+
   @override
   void initState() {
     super.initState();
+    HardwareKeyboard.instance.addHandler(_onKey);
     // App start is a sync trigger.
     Future.microtask(() => ref.read(syncControllerProvider.notifier).sync());
+  }
+
+  @override
+  void dispose() {
+    HardwareKeyboard.instance.removeHandler(_onKey);
+    super.dispose();
   }
 
   /// Does [action] to the tasks picked. From here, not from the bar, so it can finish after the bar has gone.
@@ -884,7 +895,7 @@ class _TaskTile extends ConsumerWidget {
     );
     final tile = ListTile(
       contentPadding: EdgeInsetsDirectional.only(start: 16 + 32.0 * depth, end: 16),
-      selected: picked || ref.watch(selectedTaskIdProvider) == task.id,
+      selected: picked || ref.watch(selectedTaskIdProvider) == task.id || ref.watch(keyboardTaskIdProvider) == task.id,
       selectedTileColor: primary.withValues(alpha: 0.12),
       // While a selection is under way the check box gives way to a tick that says whether the row is picked.
       leading: selecting
