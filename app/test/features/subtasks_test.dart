@@ -281,4 +281,56 @@ void main() {
     expect(tester.getTopLeft(find.text('Pack')).dy, greaterThan(tester.getTopLeft(heading).dy));
     await unmount(tester);
   });
+
+  testWidgets('adding, completing, and opening subtasks directly from the parent task detail page', (tester) async {
+    final inbox = await seedInbox(tester);
+    late String section;
+    await tester.runAsync(() async {
+      section = await writer().insert('sections', {'list_id': inbox, 'name': 'Trip', 'sort_order': 1.0});
+    });
+    final plan = await addTask(tester, inbox, 'Plan trip', 1, section: section);
+    await tester.pumpWidget(app());
+    await settle(tester);
+
+    await tester.tap(find.text('Plan trip'));
+    await settle(tester);
+
+    await tester.enterText(find.byKey(const Key('addSubtaskField')), 'Book train');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await settle(tester);
+
+    await tester.enterText(find.byKey(const Key('addSubtaskField')), 'Reserve hotel');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await settle(tester);
+
+    final train = await taskTitled(tester, 'Book train');
+    final hotel = await taskTitled(tester, 'Reserve hotel');
+    expect(train.parentId, plan);
+    expect(train.listId, inbox);
+    expect(train.sectionId, section);
+    expect(hotel.parentId, plan);
+    expect(hotel.sortOrder, greaterThan(train.sortOrder));
+    expect(find.byKey(Key('detailSubtask-${train.id}')), findsOneWidget);
+    expect(find.byKey(Key('detailSubtask-${hotel.id}')), findsOneWidget);
+
+    // Tick the first subtask directly inside the parent detail screen.
+    await tester.tap(find.byKey(Key('detailSubtaskCheck-${train.id}')));
+    await settle(tester);
+    expect((await taskTitled(tester, 'Book train')).status, 2);
+
+    // Tap the second subtask to open its own detail page.
+    await tester.tap(find.byKey(Key('detailSubtask-${hotel.id}')));
+    await settle(tester);
+    expect(find.widgetWithText(TextField, 'Reserve hotel'), findsOneWidget);
+
+    // Back to parent, then back to list: both subtasks show indented under Plan trip.
+    await tester.pageBack();
+    await settle(tester);
+    await tester.pageBack();
+    await settle(tester);
+    expect(find.text('Book train'), findsOneWidget);
+    expect(find.text('Reserve hotel'), findsOneWidget);
+
+    await unmount(tester);
+  });
 }

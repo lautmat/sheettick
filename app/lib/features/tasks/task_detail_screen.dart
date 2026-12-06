@@ -15,6 +15,7 @@ import 'notes_field.dart';
 import 'postpone_action.dart';
 import 'repeat_history_section.dart';
 import 'skip_action.dart';
+import 'subtasks_section.dart';
 import 'task_attributes.dart';
 import 'task_pane_providers.dart';
 import 'task_providers.dart';
@@ -218,6 +219,7 @@ class _TaskDetailScreenState extends ConsumerState<TaskDetailScreen> {
               ),
             TaskAttributes(task: task),
             ChecklistSection(task: task),
+            SubtasksSection(task: task, embedded: widget.embedded),
             RepeatHistorySection(task: task),
             const Divider(height: 32),
             TaskNotesField(controller: _notes),
