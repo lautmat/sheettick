@@ -39,6 +39,7 @@ import '../lists/sort_group_dialog.dart';
 import '../search/search_screen.dart';
 import '../sections/sections_providers.dart';
 import '../sections/sections_widgets.dart';
+import '../share/share_providers.dart';
 import '../smart/smart_providers.dart';
 import '../tasks/complete_task.dart';
 import '../tasks/date_labels.dart';
@@ -994,6 +995,7 @@ class _AddBarState extends ConsumerState<_AddBar> {
 
   /// A chip's menu is open, which takes the keyboard focus off the field; the chips must stay until it closes.
   bool _chipMenuOpen = false;
+  String _pendingNotes = '';
 
   @override
   void initState() {
@@ -1012,9 +1014,17 @@ class _AddBarState extends ConsumerState<_AddBar> {
     super.dispose();
   }
 
-  /// The quick-add hotkey asks for the keyboard focus (see `openQuickAdd`).
+  /// The quick-add hotkey or an incoming Android share asks for the keyboard focus and optional prefill.
   void _answerFocusRequest() {
-    if (mounted && ref.read(quickAddRequestProvider.notifier).take()) _focus.requestFocus();
+    if (!mounted) return;
+    final draft = ref.read(sharedDraftProvider.notifier).take();
+    if (draft != null) {
+      setState(() => _pendingNotes = draft.notes);
+      _setText(draft.titleText);
+      ref.read(quickAddRequestProvider.notifier).take();
+      return;
+    }
+    if (ref.read(quickAddRequestProvider.notifier).take()) _focus.requestFocus();
   }
 
   QuickAddResult _parse(String text, String? zone) =>
@@ -1029,9 +1039,11 @@ class _AddBarState extends ConsumerState<_AddBar> {
   Future<void> _add() async {
     final text = _controller.text.trim();
     if (text.isEmpty) return;
+    final notes = _pendingNotes;
     // Cleared first so a second tap or Enter cannot add the same task twice while the write is in flight; the
     // text is put back if the write fails, so nothing the user typed is lost.
     _controller.clear();
+    if (notes.isNotEmpty) setState(() => _pendingNotes = '');
     String? missingList;
     try {
       final zone = await ref.read(deviceZoneProvider.future);
@@ -1046,11 +1058,13 @@ class _AddBarState extends ConsumerState<_AddBar> {
         defaultDay: defaultDueDay(defaults, TaskDates(zone: zone).wallOf(DateTime.now()), smart: widget.smart),
         defaultPriority: defaults.priority.value,
         defaultTag: widget.defaultTag,
+        content: notes,
       );
       missingList = created.missingList;
     } catch (e) {
       if (!mounted) return;
       if (_controller.text.isEmpty) _controller.text = text;
+      if (notes.isNotEmpty && _pendingNotes.isEmpty) setState(() => _pendingNotes = notes);
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Could not save the task: $e')));
       return;
     }
@@ -1087,6 +1101,9 @@ class _AddBarState extends ConsumerState<_AddBar> {
   @override
   Widget build(BuildContext context) {
     ref.listen(quickAddRequestProvider, (_, _) => WidgetsBinding.instance.addPostFrameCallback((_) => _answerFocusRequest()));
+    ref.listen(sharedDraftProvider, (_, next) {
+      if (next != null) WidgetsBinding.instance.addPostFrameCallback((_) => _answerFocusRequest());
+    });
     final zone = ref.watch(deviceZoneProvider).value;
     final preview = _previewText(zone);
     return SafeArea(
@@ -1096,6 +1113,16 @@ class _AddBarState extends ConsumerState<_AddBar> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            if (_pendingNotes.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 4),
+                child: InputChip(
+                  key: const Key('sharedNotesChip'),
+                  avatar: const Icon(Icons.link, size: 16),
+                  label: Text(_pendingNotes, maxLines: 1, overflow: TextOverflow.ellipsis),
+                  onDeleted: () => setState(() => _pendingNotes = ''),
+                ),
+              ),
             if (preview != null)
               Padding(
                 padding: const EdgeInsets.only(bottom: 2),
