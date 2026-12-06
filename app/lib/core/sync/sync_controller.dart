@@ -8,6 +8,7 @@ import '../sheets/bootstrap.dart';
 import 'offline.dart';
 import 'sync_engine.dart';
 import 'sync_errors.dart';
+import 'sync_log.dart';
 
 /// [offline] is not a failure: the device cannot reach Google right now, everything stays saved locally and the
 /// next cycle (timer, resume, Sync now) tries again.
@@ -61,25 +62,44 @@ class SyncController extends Notifier<SyncStatus> {
       state = SyncStatus(SyncPhase.needsSignIn, lastSyncedAt: state.lastSyncedAt);
       return;
     }
+    final db = ref.read(appDatabaseProvider);
     state = SyncStatus(SyncPhase.syncing, lastSyncedAt: state.lastSyncedAt);
     try {
-      final db = ref.read(appDatabaseProvider);
       final store = ref.read(localStoreProvider);
       final deviceId = await ref.read(deviceIdProvider.future);
       if (await store.getState(DeviceStateKeys.spreadsheetId) == null) {
         await SheetBootstrap(backend: backend, db: db, deviceId: deviceId, appVersion: kAppVersion).run();
       }
       await SyncEngine(backend: backend, store: store, deviceId: deviceId).sync();
-      state = SyncStatus(SyncPhase.idle, lastSyncedAt: DateTime.now());
+      final now = DateTime.now();
+      state = SyncStatus(SyncPhase.idle, lastSyncedAt: now);
+      await recordSyncLog(
+        db,
+        SyncLogEntry(at: now, source: SyncSource.foreground, outcome: 'synced'),
+      );
     } catch (e) {
+      final now = DateTime.now();
       if (isAuthFailure(e)) {
         const message = 'Google no longer accepts this sign-in. Please sign in again.';
         ref.read(authControllerProvider.notifier).sessionExpired(message);
         state = SyncStatus(SyncPhase.needsSignIn, lastSyncedAt: state.lastSyncedAt);
+        await recordSyncLog(
+          db,
+          SyncLogEntry(at: now, source: SyncSource.foreground, outcome: 'needsSignIn', error: message),
+        );
       } else if (isOfflineError(e)) {
         state = SyncStatus(SyncPhase.offline, lastSyncedAt: state.lastSyncedAt);
+        await recordSyncLog(
+          db,
+          SyncLogEntry(at: now, source: SyncSource.foreground, outcome: 'offline'),
+        );
       } else {
-        state = SyncStatus(SyncPhase.error, lastSyncedAt: state.lastSyncedAt, message: _describe(e));
+        final msg = _describe(e);
+        state = SyncStatus(SyncPhase.error, lastSyncedAt: state.lastSyncedAt, message: msg);
+        await recordSyncLog(
+          db,
+          SyncLogEntry(at: now, source: SyncSource.foreground, outcome: 'error', error: msg),
+        );
       }
     }
   }
