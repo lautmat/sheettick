@@ -8,6 +8,7 @@ import '../sheets/sheets_backend.dart';
 import 'local_store.dart';
 import 'sync_engine.dart';
 import 'sync_errors.dart';
+import 'sync_log.dart';
 
 /// What one background run came to.
 enum BackgroundSyncOutcome {
@@ -48,25 +49,30 @@ Future<BackgroundSyncOutcome> runBackgroundSync({
   required Future<void> Function() replanReminders,
   DateTime Function()? clock,
 }) async {
-  final outcome = await _run(
+  final (:outcome, :error) = await _run(
     db: db,
     openClient: openClient,
     backendFactory: backendFactory,
     deviceIdPrefix: deviceIdPrefix,
     replanReminders: replanReminders,
   );
+  final at = (clock ?? DateTime.now)();
   try {
     await db.setDeviceState(
       DeviceStateKeys.lastBackgroundSync,
-      '${formatUtc((clock ?? DateTime.now)())}|${outcome.name}',
+      '${formatUtc(at)}|${outcome.name}',
     );
   } catch (e) {
     debugPrint('Background sync could not record its outcome: $e');
   }
+  await recordSyncLog(
+    db,
+    SyncLogEntry(at: at, source: SyncSource.background, outcome: outcome.name, error: error),
+  );
   return outcome;
 }
 
-Future<BackgroundSyncOutcome> _run({
+Future<({BackgroundSyncOutcome outcome, String? error})> _run({
   required AppDatabase db,
   required Future<http.Client?> Function() openClient,
   required SheetsBackend Function(http.Client client) backendFactory,
@@ -74,18 +80,20 @@ Future<BackgroundSyncOutcome> _run({
   required Future<void> Function() replanReminders,
 }) async {
   final store = DriftLocalStore(db);
-  if (await store.getState(DeviceStateKeys.spreadsheetId) == null) return BackgroundSyncOutcome.notSetUp;
+  if (await store.getState(DeviceStateKeys.spreadsheetId) == null) {
+    return (outcome: BackgroundSyncOutcome.notSetUp, error: null);
+  }
 
   http.Client? client;
   try {
     client = await openClient();
-  } on AuthException {
-    return BackgroundSyncOutcome.signedOut;
+  } on AuthException catch (e) {
+    return (outcome: BackgroundSyncOutcome.signedOut, error: '$e');
   } catch (e) {
     debugPrint('Background sync could not open a Google client: $e');
-    return BackgroundSyncOutcome.retry;
+    return (outcome: BackgroundSyncOutcome.retry, error: '$e');
   }
-  if (client == null) return BackgroundSyncOutcome.signedOut;
+  if (client == null) return (outcome: BackgroundSyncOutcome.signedOut, error: null);
 
   try {
     final deviceId = await db.ensureDeviceId(deviceIdPrefix);
@@ -98,12 +106,12 @@ Future<BackgroundSyncOutcome> _run({
         debugPrint('Background sync could not plan reminders: $e');
       }
     }
-    return BackgroundSyncOutcome.synced;
+    return (outcome: BackgroundSyncOutcome.synced, error: null);
   } catch (e) {
-    if (isAuthFailure(e)) return BackgroundSyncOutcome.signedOut;
-    if (isBlockedBySpreadsheet(e)) return BackgroundSyncOutcome.blocked;
+    if (isAuthFailure(e)) return (outcome: BackgroundSyncOutcome.signedOut, error: '$e');
+    if (isBlockedBySpreadsheet(e)) return (outcome: BackgroundSyncOutcome.blocked, error: '$e');
     debugPrint('Background sync failed: $e');
-    return BackgroundSyncOutcome.retry;
+    return (outcome: BackgroundSyncOutcome.retry, error: '$e');
   } finally {
     client.close();
   }

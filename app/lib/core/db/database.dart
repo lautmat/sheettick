@@ -22,6 +22,9 @@ abstract final class DeviceStateKeys {
   /// `core/reminders/snooze.dart`). Not synced.
   static const reminderSnoozePrefix = 'reminder_snooze:';
 
+  /// Recent foreground and background sync runs and their errors on this device (see `core/sync/sync_log.dart`). Not synced.
+  static const syncLog = 'sync_log';
+
   /// When the Android background sync last ran and how it went: `<UTC time>|<outcome name>` (see
   /// `core/sync/background_sync.dart`). Not synced. The app shows it so a silent job can be checked.
   static const lastBackgroundSync = 'last_background_sync';

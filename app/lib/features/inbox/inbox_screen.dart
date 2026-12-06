@@ -34,6 +34,7 @@ import '../reminders/daily_alert_dialog.dart';
 import 'background_sync_status.dart';
 import 'list_rows.dart';
 import 'quick_add_chips.dart';
+import 'sync_log_screen.dart';
 import '../lists/lists_sidebar.dart';
 import '../lists/sort_group_dialog.dart';
 import '../search/search_screen.dart';
@@ -246,6 +247,11 @@ class _AccountMenu extends ConsumerWidget {
           key: const Key('taskDefaults'),
           onTap: () => showTaskDefaultsDialog(context),
           child: const Text('Task defaults…'),
+        ),
+        PopupMenuItem<void>(
+          key: const Key('lastSyncLog'),
+          onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const SyncLogScreen())),
+          child: const Text('Last sync…'),
         ),
         PopupMenuItem<void>(
           key: const Key('signOut'),
