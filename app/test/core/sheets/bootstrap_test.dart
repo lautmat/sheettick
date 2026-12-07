@@ -81,8 +81,8 @@ void main() {
       expect(backend.calls['createSpreadsheet'], 1);
     });
 
-    test('has every tab of the schema plus View, and drops the default tab', () {
-      expect(backend.tabTitles(result.spreadsheetId), [...kTabs.map((t) => t.name), kViewTabName]);
+    test('has every tab of the schema plus View and Stats, and drops the default tab', () {
+      expect(backend.tabTitles(result.spreadsheetId), [...kTabs.map((t) => t.name), kViewTabName, kStatsTabName]);
     });
 
     test('writes the exact header row of every tab', () {
@@ -91,8 +91,15 @@ void main() {
       }
     });
 
-    test('writes the View formula', () {
+    test('writes the View and Stats formulas', () {
       expect(row(backend, result.spreadsheetId, kViewTabName, 1), [viewFormula()]);
+      final expectedStats = statsRows();
+      expect(backend.rawRows(result.spreadsheetId, kStatsTabName), hasLength(expectedStats.length));
+      expect(row(backend, result.spreadsheetId, kStatsTabName, 1).first, 'Overview');
+      final tCols = tabSpec('tasks').columnNames;
+      final del = columnLetter(tCols.indexOf('deleted'));
+      final status = columnLetter(tCols.indexOf('status'));
+      expect(row(backend, result.spreadsheetId, kStatsTabName, 2)[1], '=COUNTIFS(tasks!$del:$del, FALSE, tasks!$status:$status, 0)');
     });
 
     test('writes meta.schema_version = $kSheetSchemaVersion and the other meta keys', () {
@@ -192,11 +199,12 @@ void main() {
     final result = await bootstrap(backend, db).run();
 
     expect(await backend.findSpreadsheets(), hasLength(1));
-    expect(backend.tabTitles(result.spreadsheetId), [...kTabs.map((t) => t.name), kViewTabName]);
+    expect(backend.tabTitles(result.spreadsheetId), [...kTabs.map((t) => t.name), kViewTabName, kStatsTabName]);
     for (final tab in kTabs) {
       expect(row(backend, result.spreadsheetId, tab.name, 1), tab.columnNames, reason: tab.name);
     }
     expect(row(backend, result.spreadsheetId, kViewTabName, 1), [viewFormula()]);
+    expect(row(backend, result.spreadsheetId, kStatsTabName, 1).first, 'Overview');
     expect(backend.rawRows(result.spreadsheetId, 'meta'), hasLength(5));
     expect(backend.rawRows(result.spreadsheetId, 'lists'), hasLength(2));
   });
@@ -266,10 +274,16 @@ void main() {
       final db = newDevice();
       final res = await bootstrap(backend, db).run();
       expect(res.inboxListId, 'inbox-1');
-      expect(backend.tabTitles(file.id), contains('capture'));
+      expect(backend.tabTitles(file.id), containsAll(['capture', 'Stats']));
       expect(row(backend, file.id, 'capture', 1), tabSpec('capture').columnNames);
+      expect(row(backend, file.id, 'Stats', 1).first, 'Overview');
       expect(row(backend, file.id, 'meta', 2), ['schema_version', '$kSheetSchemaVersion']);
       expect(await db.getDeviceState(DeviceStateKeys.lastSheetSchemaVersion), '$kSheetSchemaVersion');
+
+      // Once created, Stats is never written to again by bootstrap.
+      final writesBefore = backend.calls['writeRanges'] ?? 0;
+      await bootstrap(backend, newDevice(), device: 'and-0002').run();
+      expect(backend.calls['writeRanges'], writesBefore);
     });
 
     test('a header row missing a required column is refused, not silently patched', () async {

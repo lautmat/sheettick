@@ -1,6 +1,6 @@
 # Google Sheet schema (canonical)
 
-Schema version: **2**. This file is the single source of truth for the spreadsheet layout.
+Schema version: **3**. This file is the single source of truth for the spreadsheet layout.
 Any change here must be mirrored in the drift schema, the sheet bootstrap code, and `meta.schema_version`.
 
 One spreadsheet, created by the app on first sign-in (so it is reachable with the `drive.file` scope),
@@ -167,6 +167,9 @@ Key/value tab, two columns: `key`, `value`. Keys: `schema_version`, `compaction_
 Built with formulas such as
 `=QUERY(tasks!A:Z, "select ... where deleted = FALSE and status = 0 order by due_at", 1)`.
 The app never writes to it.
+
+### `Stats` (read-only, for humans)
+Built once by the bootstrap from Sheets formulas only: open backlog, overdue count, completed counts by day (last 14 days), by week (last 8 weeks), by list, by priority, and oldest open tasks. The app never writes to it after creating it.
 
 ## Rules for editing the Sheet by hand
 - Editing cell values in entity tabs is allowed; the app detects it on the next pull (row hash changed, same `version`).

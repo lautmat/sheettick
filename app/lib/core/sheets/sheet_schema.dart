@@ -1,10 +1,10 @@
-/// The spreadsheet layout of `docs/sheet-schema.md` (schema version 2) as data.
+/// The spreadsheet layout of `docs/sheet-schema.md` (schema version 3) as data.
 ///
 /// The doc is canonical. `test/core/sheets/sheet_schema_test.dart` parses it and fails if this file diverges.
 library;
 
 /// Value of `meta.schema_version` written by this build.
-const kSheetSchemaVersion = 2;
+const kSheetSchemaVersion = 3;
 
 /// Title of the spreadsheet created on first sign-in.
 const kSpreadsheetTitle = 'SheetTick';
@@ -13,8 +13,9 @@ const kSpreadsheetTitle = 'SheetTick';
 const kAppPropertyKey = 'sheettick';
 const kAppPropertyValue = '1';
 
-/// Name of the read-only formula tab for humans.
+/// Name of the read-only formula tabs for humans.
 const kViewTabName = 'View';
+const kStatsTabName = 'Stats';
 
 enum ColumnType {
   uuid,
@@ -250,8 +251,9 @@ const kTabs = <TabSpec>[
   ], hasSyncColumns: false),
 ];
 
-/// The `View` tab: no header, only the [viewFormula] in `A1`.
+/// The `View` and `Stats` tabs: no header, formula-only cells created at bootstrap.
 const kViewTab = TabSpec(kViewTabName, [], hasSyncColumns: false);
+const kStatsTab = TabSpec(kStatsTabName, [], hasSyncColumns: false);
 
 TabSpec tabSpec(String name) => kTabs.firstWhere((t) => t.name == name);
 
@@ -283,4 +285,91 @@ String viewFormula() {
   return '=QUERY(tasks!A:$last, "select ${col('title')}, ${col('due_at')}, ${col('priority')}, '
       '${col('tags')}, ${col('content')} where ${col('deleted')} = FALSE and ${col('status')} = 0 '
       'order by ${col('due_at')}", 1)';
+}
+
+/// The `Stats` tab grid (`Stats!A1`), built purely from Sheets formulas referencing `tasks` and `lists` by
+/// derived column letters. Never written to again after creation.
+List<List<Object?>> statsRows() {
+  final tCols = tabSpec('tasks').columnNames;
+  String tCol(String name) => columnLetter(tCols.indexOf(name));
+  final tLast = columnLetter(tCols.length - 1);
+  final tDel = 'tasks!${tCol('deleted')}:${tCol('deleted')}';
+  final tStatus = 'tasks!${tCol('status')}:${tCol('status')}';
+  final tDue = 'tasks!${tCol('due_at')}:${tCol('due_at')}';
+  final tPriority = 'tasks!${tCol('priority')}:${tCol('priority')}';
+  final tList = 'tasks!${tCol('list_id')}:${tCol('list_id')}';
+  final tCompleted = 'tasks!${tCol('completed_at')}:${tCol('completed_at')}';
+
+  final lCols = tabSpec('lists').columnNames;
+  String lCol(String name) => columnLetter(lCols.indexOf(name));
+  final lLast = columnLetter(lCols.length - 1);
+
+  final grid = List.generate(28, (_) => List<Object?>.filled(10, null));
+  void put(int row1, int col0, Object? value) => grid[row1 - 1][col0] = value;
+
+  // Cols A-C: Overview, By priority, Completed per day (14 days).
+  put(1, 0, 'Overview');
+  put(1, 1, 'Count');
+  put(2, 0, 'Open backlog');
+  put(2, 1, '=COUNTIFS($tDel, FALSE, $tStatus, 0)');
+  put(3, 0, 'Overdue');
+  put(3, 1, '=COUNTIFS($tDel, FALSE, $tStatus, 0, $tDue, "<" & TEXT(TODAY(), "yyyy-mm-dd"), $tDue, "<>")');
+  put(4, 0, 'Completed (last 7 days)');
+  put(4, 1, '=COUNTIFS($tDel, FALSE, $tStatus, 2, $tCompleted, ">=" & TEXT(TODAY()-6, "yyyy-mm-dd"))');
+  put(5, 0, 'Completed (total)');
+  put(5, 1, '=COUNTIFS($tDel, FALSE, $tStatus, 2)');
+  put(6, 0, "Won't do");
+  put(6, 1, '=COUNTIFS($tDel, FALSE, $tStatus, -1)');
+
+  put(8, 0, 'Priority');
+  put(8, 1, 'Open');
+  put(8, 2, 'Completed');
+  const priorities = [('High', 5), ('Medium', 3), ('Low', 1), ('None', 0)];
+  for (var i = 0; i < priorities.length; i++) {
+    final r = 9 + i;
+    final (label, val) = priorities[i];
+    put(r, 0, label);
+    put(r, 1, '=COUNTIFS($tDel, FALSE, $tStatus, 0, $tPriority, $val)');
+    put(r, 2, '=COUNTIFS($tDel, FALSE, $tStatus, 2, $tPriority, $val)');
+  }
+
+  put(14, 0, 'Day');
+  put(14, 1, 'Completed');
+  for (var offset = 0; offset < 14; offset++) {
+    final r = 15 + offset;
+    put(r, 0, '=TODAY()-$offset');
+    put(r, 1, '=COUNTIFS($tDel, FALSE, $tStatus, 2, $tCompleted, TEXT(A$r, "yyyy-mm-dd") & "*")');
+  }
+
+  // Cols E-H: Completed per week (8 weeks), then By list.
+  put(1, 4, 'Week starting (Mon)');
+  put(1, 5, 'Completed');
+  for (var w = 0; w < 8; w++) {
+    final r = 2 + w;
+    put(r, 4, '=TODAY()-WEEKDAY(TODAY(), 3)-${7 * w}');
+    put(r, 5, '=COUNTIFS($tDel, FALSE, $tStatus, 2, $tCompleted, ">=" & TEXT(E$r, "yyyy-mm-dd"), $tCompleted, "<" & TEXT(E$r+7, "yyyy-mm-dd"))');
+  }
+
+  put(11, 4, 'List');
+  put(11, 5, 'List ID');
+  put(11, 6, 'Open');
+  put(11, 7, 'Completed');
+  put(
+    12,
+    4,
+    '=IFERROR(QUERY(lists!A2:$lLast, "select ${lCol('name')}, ${lCol('id')} where ${lCol('deleted')} = FALSE order by ${lCol('sort_order')}", 0), "")',
+  );
+  put(12, 6, '=ARRAYFORMULA(IF(F12:F="", "", COUNTIFS($tList, F12:F, $tDel, FALSE, $tStatus, 0)))');
+  put(12, 7, '=ARRAYFORMULA(IF(F12:F="", "", COUNTIFS($tList, F12:F, $tDel, FALSE, $tStatus, 2)))');
+
+  // Col J+: Oldest open tasks.
+  put(
+    1,
+    9,
+    '=IFERROR(QUERY(tasks!A:$tLast, "select ${tCol('title')}, ${tCol('due_at')}, ${tCol('priority')}, '
+    '${tCol('created_at')} where ${tCol('deleted')} = FALSE and ${tCol('status')} = 0 '
+    'order by ${tCol('created_at')} asc limit 15", 1), "No open tasks")',
+  );
+
+  return grid;
 }
