@@ -1,3 +1,5 @@
+import 'dart:async' show unawaited;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
@@ -23,6 +25,7 @@ import '../../core/tasks/task_postpone.dart';
 import '../../core/tasks/task_skip.dart';
 import '../../core/tasks/task_status.dart';
 import '../../core/undo/undo.dart';
+import '../android/android_bridge.dart';
 import '../common/local_edit.dart';
 import '../common/theme.dart';
 import '../common/undo.dart';
@@ -1003,6 +1006,7 @@ class _AddBarState extends ConsumerState<_AddBar> {
 
   /// A chip's menu is open, which takes the keyboard focus off the field; the chips must stay until it closes.
   bool _chipMenuOpen = false;
+  bool _listening = false;
   String _pendingNotes = '';
 
   @override
@@ -1033,6 +1037,27 @@ class _AddBarState extends ConsumerState<_AddBar> {
       return;
     }
     if (ref.read(quickAddRequestProvider.notifier).take()) _focus.requestFocus();
+    if (ref.read(voiceQuickAddRequestProvider.notifier).take()) {
+      unawaited(_captureVoice());
+    }
+  }
+
+  Future<void> _captureVoice() async {
+    final voice = ref.read(voiceInputProvider);
+    if (_listening || !voice.isSupported) return;
+    setState(() => _listening = true);
+    try {
+      final spoken = await voice.captureSpeech();
+      if (!mounted || spoken == null || spoken.trim().isEmpty) return;
+      final current = _controller.text.trim();
+      final next = current.isEmpty ? spoken.trim() : '$current ${spoken.trim()}';
+      _setText(next);
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+    } finally {
+      if (mounted) setState(() => _listening = false);
+    }
   }
 
   QuickAddResult _parse(String text, String? zone) =>
@@ -1109,10 +1134,12 @@ class _AddBarState extends ConsumerState<_AddBar> {
   @override
   Widget build(BuildContext context) {
     ref.listen(quickAddRequestProvider, (_, _) => WidgetsBinding.instance.addPostFrameCallback((_) => _answerFocusRequest()));
+    ref.listen(voiceQuickAddRequestProvider, (_, _) => WidgetsBinding.instance.addPostFrameCallback((_) => _answerFocusRequest()));
     ref.listen(sharedDraftProvider, (_, next) {
       if (next != null) WidgetsBinding.instance.addPostFrameCallback((_) => _answerFocusRequest());
     });
     final zone = ref.watch(deviceZoneProvider).value;
+    final voiceSupported = ref.watch(voiceInputProvider).isSupported;
     final preview = _previewText(zone);
     return SafeArea(
       child: Padding(
@@ -1158,6 +1185,13 @@ class _AddBarState extends ConsumerState<_AddBar> {
                     onSubmitted: (_) => _add(),
                   ),
                 ),
+                if (voiceSupported)
+                  IconButton(
+                    key: const Key('voiceAddButton'),
+                    tooltip: 'Voice input',
+                    icon: Icon(_listening ? Icons.mic : Icons.mic_none_outlined),
+                    onPressed: _listening ? null : _captureVoice,
+                  ),
                 IconButton(
                   key: const Key('addTaskButton'),
                   tooltip: 'Add task',

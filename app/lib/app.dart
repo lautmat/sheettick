@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'core/providers.dart';
 import 'core/sync/sync_controller.dart';
+import 'features/android/android_bridge.dart';
 import 'features/common/theme.dart';
 import 'features/common/undo.dart';
 import 'features/desktop/desktop_providers.dart';
@@ -52,6 +53,8 @@ class _SheetTickAppState extends ConsumerState<SheetTickApp> with WidgetsBinding
     ref.watch(desktopBindingProvider);
     // Android Share / PROCESS_TEXT intents.
     ref.watch(shareBindingProvider);
+    // Android home-screen widgets, Quick Settings tile, and deep-link actions.
+    ref.watch(androidBindingProvider);
     return MaterialApp(
       navigatorKey: ref.watch(navigatorKeyProvider),
       title: 'SheetTick',
