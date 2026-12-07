@@ -5,6 +5,7 @@ import '../sheets/bootstrap.dart' show SchemaMismatchException, SpreadsheetMissi
 import '../sheets/sheet_schema.dart';
 import '../sheets/sheets_backend.dart';
 import '../time.dart';
+import 'capture_processor.dart';
 import 'local_store.dart';
 import 'record.dart';
 
@@ -58,6 +59,7 @@ class SyncEngine {
     required this.deviceId,
     DateTime Function()? clock,
     this.tabs = const ['tasks', 'lists', 'folders', 'sections', 'checklist', 'tags', 'attachments'],
+    this.deviceZone,
     this.onRowsChanged,
   }) : _clock = clock ?? DateTime.now;
 
@@ -65,6 +67,7 @@ class SyncEngine {
   final LocalStore store;
   final String deviceId;
   final List<String> tabs;
+  final String? deviceZone;
   final DateTime Function() _clock;
 
   /// Called after a cycle with the rows the pull changed, to reschedule reminders for them.
@@ -85,9 +88,15 @@ class SyncEngine {
     final hasDirty = await store.dirtyCount(tabs) > 0;
     if (!hasDirty && lastSeen != null && file.modifiedTime == lastSeen) return const SyncResult(skipped: true);
 
-    // 2 + 3. One read of every tab, plus meta for the compaction epoch.
-    final read = await backend.readRanges(spreadsheetId, [for (final t in tabs) '$t!A:AZ', 'meta!A:B']);
-    final epoch = _epochOf(read.last);
+    // 2 + 3. One read of every tab, plus meta for the compaction epoch (and capture when syncing tasks & lists).
+    final processCapture = tabs.contains('tasks') && tabs.contains('lists');
+    final read = await backend.readRanges(spreadsheetId, [
+      for (final t in tabs) '$t!A:AZ',
+      'meta!A:B',
+      if (processCapture) 'capture!A:D',
+    ]);
+    final metaRows = read[tabs.length];
+    final epoch = _epochOf(metaRows);
     final knownEpoch = await store.getState(DeviceStateKeys.lastCompactionEpoch);
     if (knownEpoch != null && knownEpoch != epoch) {
       for (final t in tabs) {
@@ -107,8 +116,30 @@ class SyncEngine {
       merged += counts.merged;
     }
 
+    var capturePlan = CapturePlan.empty;
+    if (processCapture) {
+      final parsedCapture = parseCaptureTab(read.last);
+      capturePlan = await claimAndCreateCapturedTasks(
+        backend: backend,
+        store: store,
+        spreadsheetId: spreadsheetId,
+        deviceId: deviceId,
+        capture: parsedCapture,
+        tasksHeader: views['tasks']!.header,
+        clock: _clock,
+        deviceZone: deviceZone,
+      );
+      if (capturePlan.createdTaskIds.isNotEmpty) {
+        inserted += capturePlan.createdTaskIds.length;
+        changed['tasks']!.addAll(capturePlan.createdTaskIds);
+      }
+    }
+
     // 5. Push.
     final pushed = await _push(spreadsheetId, views);
+    if (processCapture) {
+      await finalizeCapturedRows(backend: backend, spreadsheetId: spreadsheetId, plan: capturePlan);
+    }
 
     await store.setState(DeviceStateKeys.lastDriveModifiedTime, file.modifiedTime.toUtc().toIso8601String());
     await store.setState(DeviceStateKeys.lastCompactionEpoch, epoch);

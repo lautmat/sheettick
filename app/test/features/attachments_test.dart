@@ -91,6 +91,16 @@ void main() {
     }
   }
 
+  /// Waits up to ~5s of real async I/O + frame pumps for [finder] to match, preventing flakiness under heavy parallel test load.
+  Future<void> settleUntil(WidgetTester tester, Finder finder) async {
+    for (var i = 0; i < 100; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 25)));
+      await tester.pump(const Duration(milliseconds: 50));
+      if (finder.evaluate().isNotEmpty) break;
+    }
+    await settle(tester);
+  }
+
   Future<void> unmount(WidgetTester tester) async {
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(milliseconds: 1));
@@ -134,7 +144,7 @@ void main() {
 
     await tester.ensureVisible(find.byKey(const Key('addAttachmentButton')));
     await tester.tap(find.byKey(const Key('addAttachmentButton')));
-    await settle(tester);
+    await settleUntil(tester, find.text('photo.png'));
 
     expect(find.text('contract.pdf'), findsOneWidget);
     expect(find.text('photo.png'), findsOneWidget);
@@ -227,7 +237,7 @@ void main() {
     expect(find.textContaining('On Google Drive'), findsOneWidget);
 
     await tester.tap(find.text('report.pdf'));
-    await settle(tester);
+    await settleUntil(tester, find.textContaining('Saved locally'));
 
     expect(drive.downloads, 1);
     expect(opened, hasLength(1));
