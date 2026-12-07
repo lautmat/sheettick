@@ -26,6 +26,9 @@ abstract final class DeviceStateKeys {
   /// Recent foreground and background sync runs and their errors on this device (see `core/sync/sync_log.dart`). Not synced.
   static const syncLog = 'sync_log';
 
+  /// Recent sanitized release crash reports on this device (see `core/telemetry/crash_reporter.dart`). Not synced.
+  static const crashLog = 'crash_log';
+
   /// When the Android background sync last ran and how it went: `<UTC time>|<outcome name>` (see
   /// `core/sync/background_sync.dart`). Not synced. The app shows it so a silent job can be checked.
   static const lastBackgroundSync = 'last_background_sync';

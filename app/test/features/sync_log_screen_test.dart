@@ -10,6 +10,7 @@ import 'package:sheettick/core/providers.dart';
 import 'package:sheettick/core/sync/local_store.dart';
 import 'package:sheettick/core/sync/local_writer.dart';
 import 'package:sheettick/core/sync/sync_log.dart';
+import 'package:sheettick/core/telemetry/crash_reporter.dart';
 
 import '../support/fake_auth_service.dart';
 import '../support/fake_sheets_backend.dart';
@@ -85,6 +86,47 @@ void main() {
     await tester.tap(find.byKey(const Key('clearSyncLog')));
     await settle(tester);
     expect(find.byKey(const Key('syncLogEmpty')), findsOneWidget);
+
+    await unmount(tester);
+  });
+
+  testWidgets('Last sync screen opens Crash log showing scrubbed errors and clears them', (
+    tester,
+  ) async {
+    await tester.runAsync(() async {
+      await writer().insert('lists', {'name': 'Inbox', 'is_inbox': true});
+      await recordCrashLog(
+        db,
+        CrashLogEntry(
+          at: DateTime.utc(2026, 12, 7, 11, 30),
+          kind: 'flutter',
+          type: 'StateError',
+          message: 'Bad state on "Buy milk" for lauren@example.com',
+        ),
+      );
+    });
+
+    await tester.pumpWidget(app());
+    await settle(tester);
+
+    await tester.tap(find.byKey(const Key('accountMenu')));
+    await settle(tester);
+    await tester.tap(find.byKey(const Key('lastSyncLog')));
+    await settle(tester);
+
+    await tester.tap(find.byKey(const Key('openCrashLog')));
+    await settle(tester);
+
+    expect(find.text('Crash log'), findsOneWidget);
+    expect(find.byKey(const Key('crashReportingStatus')), findsOneWidget);
+    expect(find.textContaining('StateError · flutter'), findsOneWidget);
+    expect(find.textContaining('<redacted>'), findsOneWidget);
+    expect(find.textContaining('Buy milk'), findsNothing);
+    expect(find.textContaining('lauren@example.com'), findsNothing);
+
+    await tester.tap(find.byKey(const Key('clearCrashLog')));
+    await settle(tester);
+    expect(find.byKey(const Key('crashLogEmpty')), findsOneWidget);
 
     await unmount(tester);
   });
