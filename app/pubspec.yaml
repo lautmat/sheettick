@@ -55,6 +55,8 @@ dependencies:
   hotkey_manager: ^0.2.3
   workmanager: ^0.10.10
   flutter_markdown_plus: ^1.0.12
+  path_provider: ^2.1.6
+  file_picker: ^13.4.1
 dev_dependencies:
   flutter_test:
     sdk: flutter

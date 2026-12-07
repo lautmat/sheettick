@@ -42,3 +42,14 @@ bool isRepeating(Task task) => task.rrule?.trim().isNotEmpty ?? false;
 
 /// Whether [task] has anything written in its note.
 bool hasNote(Task task) => task.content.trim().isNotEmpty;
+
+/// Count of live attachments per task id. Tasks with none have no entry.
+Map<String, int> attachmentCounts(Iterable<Attachment> items) {
+  final counts = <String, int>{};
+  for (final item in items) {
+    final taskId = item.taskId;
+    if (item.deleted || taskId == null) continue;
+    counts[taskId] = (counts[taskId] ?? 0) + 1;
+  }
+  return counts;
+}

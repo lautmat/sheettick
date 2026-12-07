@@ -1,10 +1,12 @@
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../attachments/attachment_sync.dart';
 import '../auth/auth_controller.dart';
 import '../db/database.dart';
 import '../providers.dart';
 import '../sheets/bootstrap.dart';
+import 'local_writer.dart';
 import 'offline.dart';
 import 'sync_engine.dart';
 import 'sync_errors.dart';
@@ -69,6 +71,21 @@ class SyncController extends Notifier<SyncStatus> {
       final deviceId = await ref.read(deviceIdProvider.future);
       if (await store.getState(DeviceStateKeys.spreadsheetId) == null) {
         await SheetBootstrap(backend: backend, db: db, deviceId: deviceId, appVersion: kAppVersion).run();
+      }
+      final drive = ref.read(attachmentDriveProvider);
+      if (drive != null) {
+        final rows = await store.rowsById('attachments');
+        final hasPendingUpload = rows.values.any(
+          (r) => r.fields['deleted'] != true && ((r.fields['drive_file_id'] as String?) ?? '').isEmpty,
+        );
+        if (hasPendingUpload) {
+          final cache = await ref.read(attachmentCacheProvider.future);
+          await uploadPendingAttachments(
+            writer: LocalWriter(store, deviceId: deviceId),
+            drive: drive,
+            cache: cache,
+          );
+        }
       }
       await SyncEngine(backend: backend, store: store, deviceId: deviceId).sync();
       final now = DateTime.now();

@@ -169,6 +169,26 @@ class Tags extends Table with SyncColumns {
   Set<Column> get primaryKey => {id};
 }
 
+/// Files attached to tasks (binaries live in Google Drive `SheetTick Attachments`). Table `attachments`.
+@DataClassName('Attachment')
+@TableIndex(name: 'attachments_task_idx', columns: {#taskId})
+@TableIndex(name: 'attachments_dirty_idx', columns: {#dirty})
+class Attachments extends Table with SyncColumns {
+  TextColumn get id => text()();
+
+  /// `tasks.id`. Nullable for the same reason as [Checklist.taskId].
+  TextColumn get taskId => text().nullable()();
+
+  /// Google Drive file id; empty while queued locally before upload.
+  TextColumn get driveFileId => text().withDefault(const Constant(''))();
+  TextColumn get name => text().withDefault(const Constant(''))();
+  TextColumn get mime => text().withDefault(const Constant('application/octet-stream'))();
+  IntColumn get size => integer().withDefault(const Constant(0))();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
 /// Local mirror of the Sheet's `meta` tab (`schema_version`, `compaction_epoch`, ...).
 @DataClassName('MetaEntry')
 class Meta extends Table {

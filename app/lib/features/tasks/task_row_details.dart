@@ -18,6 +18,13 @@ final subtaskProgressProvider = Provider<Map<String, SubtaskProgress>>(
   (ref) => subtaskProgress(ref.watch(allTasksProvider).value ?? const []),
 );
 
+/// The number of live attachments on each task that has any.
+final attachmentCountsProvider = StreamProvider<Map<String, int>>((ref) {
+  final db = ref.watch(appDatabaseProvider);
+  final query = db.select(db.attachments)..where((a) => a.deleted.equals(false));
+  return query.watch().map(attachmentCounts);
+});
+
 /// What a task row says under its title, on one line: the date, then the checklist progress, the number of subtasks,
 /// marks for a reminder, a repeat and a note, the list (in a smart list) and the tags.
 ///
@@ -31,6 +38,7 @@ class TaskRowDetails extends StatelessWidget {
     this.dateColor,
     this.checklist,
     this.subtasks,
+    this.attachmentCount = 0,
     this.reminder = false,
     this.repeats = false,
     this.note = false,
@@ -48,6 +56,7 @@ class TaskRowDetails extends StatelessWidget {
 
   final ChecklistProgress? checklist;
   final SubtaskProgress? subtasks;
+  final int attachmentCount;
   final bool reminder;
   final bool repeats;
   final bool note;
@@ -58,7 +67,14 @@ class TaskRowDetails extends StatelessWidget {
   bool get isEmpty => date == null && !_hasRest;
 
   bool get _hasRest =>
-      checklist != null || (subtasks != null && subtasks!.total > 0) || reminder || repeats || note || listName != null || tags.isNotEmpty;
+      checklist != null ||
+      (subtasks != null && subtasks!.total > 0) ||
+      attachmentCount > 0 ||
+      reminder ||
+      repeats ||
+      note ||
+      listName != null ||
+      tags.isNotEmpty;
 
   @override
   Widget build(BuildContext context) {
@@ -71,6 +87,11 @@ class TaskRowDetails extends StatelessWidget {
       if (checklist case final c?) [mark(Icons.checklist, 'Checklist'), TextSpan(text: ' ${c.done}/${c.total}')],
       if (subtasks case final s? when s.total > 0)
         [mark(Icons.account_tree_outlined, 'Subtasks'), TextSpan(text: ' ${s.done}/${s.total}')],
+      if (attachmentCount > 0)
+        [
+          mark(Icons.attach_file, 'Attachments'),
+          if (attachmentCount > 1) TextSpan(text: ' $attachmentCount'),
+        ],
       if (reminder) [mark(Icons.alarm, 'Has a reminder')],
       if (repeats) [mark(Icons.repeat, 'Repeats')],
       if (note) [mark(Icons.notes, 'Has a note')],

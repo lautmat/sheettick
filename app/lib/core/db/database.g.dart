@@ -6155,6 +6155,860 @@ class TagsCompanion extends UpdateCompanion<Tag> {
   }
 }
 
+class $AttachmentsTable extends Attachments
+    with TableInfo<$AttachmentsTable, Attachment> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $AttachmentsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _createdAtMeta = const VerificationMeta(
+    'createdAt',
+  );
+  @override
+  late final GeneratedColumn<String> createdAt = GeneratedColumn<String>(
+    'created_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _updatedAtMeta = const VerificationMeta(
+    'updatedAt',
+  );
+  @override
+  late final GeneratedColumn<String> updatedAt = GeneratedColumn<String>(
+    'updated_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _versionMeta = const VerificationMeta(
+    'version',
+  );
+  @override
+  late final GeneratedColumn<int> version = GeneratedColumn<int>(
+    'version',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(1),
+  );
+  static const VerificationMeta _deviceMeta = const VerificationMeta('device');
+  @override
+  late final GeneratedColumn<String> device = GeneratedColumn<String>(
+    'device',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
+  static const VerificationMeta _deletedMeta = const VerificationMeta(
+    'deleted',
+  );
+  @override
+  late final GeneratedColumn<bool> deleted = GeneratedColumn<bool>(
+    'deleted',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("deleted" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _dirtyMeta = const VerificationMeta('dirty');
+  @override
+  late final GeneratedColumn<bool> dirty = GeneratedColumn<bool>(
+    'dirty',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("dirty" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _sheetRowMeta = const VerificationMeta(
+    'sheetRow',
+  );
+  @override
+  late final GeneratedColumn<int> sheetRow = GeneratedColumn<int>(
+    'sheet_row',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _syncedHashMeta = const VerificationMeta(
+    'syncedHash',
+  );
+  @override
+  late final GeneratedColumn<String> syncedHash = GeneratedColumn<String>(
+    'synced_hash',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _baseSnapshotMeta = const VerificationMeta(
+    'baseSnapshot',
+  );
+  @override
+  late final GeneratedColumn<String> baseSnapshot = GeneratedColumn<String>(
+    'base_snapshot',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _taskIdMeta = const VerificationMeta('taskId');
+  @override
+  late final GeneratedColumn<String> taskId = GeneratedColumn<String>(
+    'task_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _driveFileIdMeta = const VerificationMeta(
+    'driveFileId',
+  );
+  @override
+  late final GeneratedColumn<String> driveFileId = GeneratedColumn<String>(
+    'drive_file_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
+  static const VerificationMeta _nameMeta = const VerificationMeta('name');
+  @override
+  late final GeneratedColumn<String> name = GeneratedColumn<String>(
+    'name',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
+  static const VerificationMeta _mimeMeta = const VerificationMeta('mime');
+  @override
+  late final GeneratedColumn<String> mime = GeneratedColumn<String>(
+    'mime',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('application/octet-stream'),
+  );
+  static const VerificationMeta _sizeMeta = const VerificationMeta('size');
+  @override
+  late final GeneratedColumn<int> size = GeneratedColumn<int>(
+    'size',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    createdAt,
+    updatedAt,
+    version,
+    device,
+    deleted,
+    dirty,
+    sheetRow,
+    syncedHash,
+    baseSnapshot,
+    id,
+    taskId,
+    driveFileId,
+    name,
+    mime,
+    size,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'attachments';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<Attachment> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('created_at')) {
+      context.handle(
+        _createdAtMeta,
+        createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_createdAtMeta);
+    }
+    if (data.containsKey('updated_at')) {
+      context.handle(
+        _updatedAtMeta,
+        updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_updatedAtMeta);
+    }
+    if (data.containsKey('version')) {
+      context.handle(
+        _versionMeta,
+        version.isAcceptableOrUnknown(data['version']!, _versionMeta),
+      );
+    }
+    if (data.containsKey('device')) {
+      context.handle(
+        _deviceMeta,
+        device.isAcceptableOrUnknown(data['device']!, _deviceMeta),
+      );
+    }
+    if (data.containsKey('deleted')) {
+      context.handle(
+        _deletedMeta,
+        deleted.isAcceptableOrUnknown(data['deleted']!, _deletedMeta),
+      );
+    }
+    if (data.containsKey('dirty')) {
+      context.handle(
+        _dirtyMeta,
+        dirty.isAcceptableOrUnknown(data['dirty']!, _dirtyMeta),
+      );
+    }
+    if (data.containsKey('sheet_row')) {
+      context.handle(
+        _sheetRowMeta,
+        sheetRow.isAcceptableOrUnknown(data['sheet_row']!, _sheetRowMeta),
+      );
+    }
+    if (data.containsKey('synced_hash')) {
+      context.handle(
+        _syncedHashMeta,
+        syncedHash.isAcceptableOrUnknown(data['synced_hash']!, _syncedHashMeta),
+      );
+    }
+    if (data.containsKey('base_snapshot')) {
+      context.handle(
+        _baseSnapshotMeta,
+        baseSnapshot.isAcceptableOrUnknown(
+          data['base_snapshot']!,
+          _baseSnapshotMeta,
+        ),
+      );
+    }
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('task_id')) {
+      context.handle(
+        _taskIdMeta,
+        taskId.isAcceptableOrUnknown(data['task_id']!, _taskIdMeta),
+      );
+    }
+    if (data.containsKey('drive_file_id')) {
+      context.handle(
+        _driveFileIdMeta,
+        driveFileId.isAcceptableOrUnknown(
+          data['drive_file_id']!,
+          _driveFileIdMeta,
+        ),
+      );
+    }
+    if (data.containsKey('name')) {
+      context.handle(
+        _nameMeta,
+        name.isAcceptableOrUnknown(data['name']!, _nameMeta),
+      );
+    }
+    if (data.containsKey('mime')) {
+      context.handle(
+        _mimeMeta,
+        mime.isAcceptableOrUnknown(data['mime']!, _mimeMeta),
+      );
+    }
+    if (data.containsKey('size')) {
+      context.handle(
+        _sizeMeta,
+        size.isAcceptableOrUnknown(data['size']!, _sizeMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  Attachment map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return Attachment(
+      createdAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}created_at'],
+      )!,
+      updatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}updated_at'],
+      )!,
+      version: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}version'],
+      )!,
+      device: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}device'],
+      )!,
+      deleted: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}deleted'],
+      )!,
+      dirty: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}dirty'],
+      )!,
+      sheetRow: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}sheet_row'],
+      ),
+      syncedHash: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}synced_hash'],
+      ),
+      baseSnapshot: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}base_snapshot'],
+      ),
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      taskId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}task_id'],
+      ),
+      driveFileId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}drive_file_id'],
+      )!,
+      name: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}name'],
+      )!,
+      mime: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}mime'],
+      )!,
+      size: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}size'],
+      )!,
+    );
+  }
+
+  @override
+  $AttachmentsTable createAlias(String alias) {
+    return $AttachmentsTable(attachedDatabase, alias);
+  }
+}
+
+class Attachment extends DataClass implements Insertable<Attachment> {
+  final String createdAt;
+  final String updatedAt;
+  final int version;
+  final String device;
+  final bool deleted;
+
+  /// Changed locally since the last push.
+  final bool dirty;
+
+  /// Cached 1-based row number in the row's tab.
+  final int? sheetRow;
+
+  /// Hash of the row's cell values as last seen in the Sheet.
+  final String? syncedHash;
+
+  /// JSON of the field values at the last successful sync (for the three-way merge).
+  final String? baseSnapshot;
+  final String id;
+
+  /// `tasks.id`. Nullable for the same reason as [Checklist.taskId].
+  final String? taskId;
+
+  /// Google Drive file id; empty while queued locally before upload.
+  final String driveFileId;
+  final String name;
+  final String mime;
+  final int size;
+  const Attachment({
+    required this.createdAt,
+    required this.updatedAt,
+    required this.version,
+    required this.device,
+    required this.deleted,
+    required this.dirty,
+    this.sheetRow,
+    this.syncedHash,
+    this.baseSnapshot,
+    required this.id,
+    this.taskId,
+    required this.driveFileId,
+    required this.name,
+    required this.mime,
+    required this.size,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['created_at'] = Variable<String>(createdAt);
+    map['updated_at'] = Variable<String>(updatedAt);
+    map['version'] = Variable<int>(version);
+    map['device'] = Variable<String>(device);
+    map['deleted'] = Variable<bool>(deleted);
+    map['dirty'] = Variable<bool>(dirty);
+    if (!nullToAbsent || sheetRow != null) {
+      map['sheet_row'] = Variable<int>(sheetRow);
+    }
+    if (!nullToAbsent || syncedHash != null) {
+      map['synced_hash'] = Variable<String>(syncedHash);
+    }
+    if (!nullToAbsent || baseSnapshot != null) {
+      map['base_snapshot'] = Variable<String>(baseSnapshot);
+    }
+    map['id'] = Variable<String>(id);
+    if (!nullToAbsent || taskId != null) {
+      map['task_id'] = Variable<String>(taskId);
+    }
+    map['drive_file_id'] = Variable<String>(driveFileId);
+    map['name'] = Variable<String>(name);
+    map['mime'] = Variable<String>(mime);
+    map['size'] = Variable<int>(size);
+    return map;
+  }
+
+  AttachmentsCompanion toCompanion(bool nullToAbsent) {
+    return AttachmentsCompanion(
+      createdAt: Value(createdAt),
+      updatedAt: Value(updatedAt),
+      version: Value(version),
+      device: Value(device),
+      deleted: Value(deleted),
+      dirty: Value(dirty),
+      sheetRow: sheetRow == null && nullToAbsent
+          ? const Value.absent()
+          : Value(sheetRow),
+      syncedHash: syncedHash == null && nullToAbsent
+          ? const Value.absent()
+          : Value(syncedHash),
+      baseSnapshot: baseSnapshot == null && nullToAbsent
+          ? const Value.absent()
+          : Value(baseSnapshot),
+      id: Value(id),
+      taskId: taskId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(taskId),
+      driveFileId: Value(driveFileId),
+      name: Value(name),
+      mime: Value(mime),
+      size: Value(size),
+    );
+  }
+
+  factory Attachment.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return Attachment(
+      createdAt: serializer.fromJson<String>(json['createdAt']),
+      updatedAt: serializer.fromJson<String>(json['updatedAt']),
+      version: serializer.fromJson<int>(json['version']),
+      device: serializer.fromJson<String>(json['device']),
+      deleted: serializer.fromJson<bool>(json['deleted']),
+      dirty: serializer.fromJson<bool>(json['dirty']),
+      sheetRow: serializer.fromJson<int?>(json['sheetRow']),
+      syncedHash: serializer.fromJson<String?>(json['syncedHash']),
+      baseSnapshot: serializer.fromJson<String?>(json['baseSnapshot']),
+      id: serializer.fromJson<String>(json['id']),
+      taskId: serializer.fromJson<String?>(json['taskId']),
+      driveFileId: serializer.fromJson<String>(json['driveFileId']),
+      name: serializer.fromJson<String>(json['name']),
+      mime: serializer.fromJson<String>(json['mime']),
+      size: serializer.fromJson<int>(json['size']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'createdAt': serializer.toJson<String>(createdAt),
+      'updatedAt': serializer.toJson<String>(updatedAt),
+      'version': serializer.toJson<int>(version),
+      'device': serializer.toJson<String>(device),
+      'deleted': serializer.toJson<bool>(deleted),
+      'dirty': serializer.toJson<bool>(dirty),
+      'sheetRow': serializer.toJson<int?>(sheetRow),
+      'syncedHash': serializer.toJson<String?>(syncedHash),
+      'baseSnapshot': serializer.toJson<String?>(baseSnapshot),
+      'id': serializer.toJson<String>(id),
+      'taskId': serializer.toJson<String?>(taskId),
+      'driveFileId': serializer.toJson<String>(driveFileId),
+      'name': serializer.toJson<String>(name),
+      'mime': serializer.toJson<String>(mime),
+      'size': serializer.toJson<int>(size),
+    };
+  }
+
+  Attachment copyWith({
+    String? createdAt,
+    String? updatedAt,
+    int? version,
+    String? device,
+    bool? deleted,
+    bool? dirty,
+    Value<int?> sheetRow = const Value.absent(),
+    Value<String?> syncedHash = const Value.absent(),
+    Value<String?> baseSnapshot = const Value.absent(),
+    String? id,
+    Value<String?> taskId = const Value.absent(),
+    String? driveFileId,
+    String? name,
+    String? mime,
+    int? size,
+  }) => Attachment(
+    createdAt: createdAt ?? this.createdAt,
+    updatedAt: updatedAt ?? this.updatedAt,
+    version: version ?? this.version,
+    device: device ?? this.device,
+    deleted: deleted ?? this.deleted,
+    dirty: dirty ?? this.dirty,
+    sheetRow: sheetRow.present ? sheetRow.value : this.sheetRow,
+    syncedHash: syncedHash.present ? syncedHash.value : this.syncedHash,
+    baseSnapshot: baseSnapshot.present ? baseSnapshot.value : this.baseSnapshot,
+    id: id ?? this.id,
+    taskId: taskId.present ? taskId.value : this.taskId,
+    driveFileId: driveFileId ?? this.driveFileId,
+    name: name ?? this.name,
+    mime: mime ?? this.mime,
+    size: size ?? this.size,
+  );
+  Attachment copyWithCompanion(AttachmentsCompanion data) {
+    return Attachment(
+      createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+      version: data.version.present ? data.version.value : this.version,
+      device: data.device.present ? data.device.value : this.device,
+      deleted: data.deleted.present ? data.deleted.value : this.deleted,
+      dirty: data.dirty.present ? data.dirty.value : this.dirty,
+      sheetRow: data.sheetRow.present ? data.sheetRow.value : this.sheetRow,
+      syncedHash: data.syncedHash.present
+          ? data.syncedHash.value
+          : this.syncedHash,
+      baseSnapshot: data.baseSnapshot.present
+          ? data.baseSnapshot.value
+          : this.baseSnapshot,
+      id: data.id.present ? data.id.value : this.id,
+      taskId: data.taskId.present ? data.taskId.value : this.taskId,
+      driveFileId: data.driveFileId.present
+          ? data.driveFileId.value
+          : this.driveFileId,
+      name: data.name.present ? data.name.value : this.name,
+      mime: data.mime.present ? data.mime.value : this.mime,
+      size: data.size.present ? data.size.value : this.size,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('Attachment(')
+          ..write('createdAt: $createdAt, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('version: $version, ')
+          ..write('device: $device, ')
+          ..write('deleted: $deleted, ')
+          ..write('dirty: $dirty, ')
+          ..write('sheetRow: $sheetRow, ')
+          ..write('syncedHash: $syncedHash, ')
+          ..write('baseSnapshot: $baseSnapshot, ')
+          ..write('id: $id, ')
+          ..write('taskId: $taskId, ')
+          ..write('driveFileId: $driveFileId, ')
+          ..write('name: $name, ')
+          ..write('mime: $mime, ')
+          ..write('size: $size')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    createdAt,
+    updatedAt,
+    version,
+    device,
+    deleted,
+    dirty,
+    sheetRow,
+    syncedHash,
+    baseSnapshot,
+    id,
+    taskId,
+    driveFileId,
+    name,
+    mime,
+    size,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is Attachment &&
+          other.createdAt == this.createdAt &&
+          other.updatedAt == this.updatedAt &&
+          other.version == this.version &&
+          other.device == this.device &&
+          other.deleted == this.deleted &&
+          other.dirty == this.dirty &&
+          other.sheetRow == this.sheetRow &&
+          other.syncedHash == this.syncedHash &&
+          other.baseSnapshot == this.baseSnapshot &&
+          other.id == this.id &&
+          other.taskId == this.taskId &&
+          other.driveFileId == this.driveFileId &&
+          other.name == this.name &&
+          other.mime == this.mime &&
+          other.size == this.size);
+}
+
+class AttachmentsCompanion extends UpdateCompanion<Attachment> {
+  final Value<String> createdAt;
+  final Value<String> updatedAt;
+  final Value<int> version;
+  final Value<String> device;
+  final Value<bool> deleted;
+  final Value<bool> dirty;
+  final Value<int?> sheetRow;
+  final Value<String?> syncedHash;
+  final Value<String?> baseSnapshot;
+  final Value<String> id;
+  final Value<String?> taskId;
+  final Value<String> driveFileId;
+  final Value<String> name;
+  final Value<String> mime;
+  final Value<int> size;
+  final Value<int> rowid;
+  const AttachmentsCompanion({
+    this.createdAt = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.version = const Value.absent(),
+    this.device = const Value.absent(),
+    this.deleted = const Value.absent(),
+    this.dirty = const Value.absent(),
+    this.sheetRow = const Value.absent(),
+    this.syncedHash = const Value.absent(),
+    this.baseSnapshot = const Value.absent(),
+    this.id = const Value.absent(),
+    this.taskId = const Value.absent(),
+    this.driveFileId = const Value.absent(),
+    this.name = const Value.absent(),
+    this.mime = const Value.absent(),
+    this.size = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  AttachmentsCompanion.insert({
+    required String createdAt,
+    required String updatedAt,
+    this.version = const Value.absent(),
+    this.device = const Value.absent(),
+    this.deleted = const Value.absent(),
+    this.dirty = const Value.absent(),
+    this.sheetRow = const Value.absent(),
+    this.syncedHash = const Value.absent(),
+    this.baseSnapshot = const Value.absent(),
+    required String id,
+    this.taskId = const Value.absent(),
+    this.driveFileId = const Value.absent(),
+    this.name = const Value.absent(),
+    this.mime = const Value.absent(),
+    this.size = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : createdAt = Value(createdAt),
+       updatedAt = Value(updatedAt),
+       id = Value(id);
+  static Insertable<Attachment> custom({
+    Expression<String>? createdAt,
+    Expression<String>? updatedAt,
+    Expression<int>? version,
+    Expression<String>? device,
+    Expression<bool>? deleted,
+    Expression<bool>? dirty,
+    Expression<int>? sheetRow,
+    Expression<String>? syncedHash,
+    Expression<String>? baseSnapshot,
+    Expression<String>? id,
+    Expression<String>? taskId,
+    Expression<String>? driveFileId,
+    Expression<String>? name,
+    Expression<String>? mime,
+    Expression<int>? size,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (createdAt != null) 'created_at': createdAt,
+      if (updatedAt != null) 'updated_at': updatedAt,
+      if (version != null) 'version': version,
+      if (device != null) 'device': device,
+      if (deleted != null) 'deleted': deleted,
+      if (dirty != null) 'dirty': dirty,
+      if (sheetRow != null) 'sheet_row': sheetRow,
+      if (syncedHash != null) 'synced_hash': syncedHash,
+      if (baseSnapshot != null) 'base_snapshot': baseSnapshot,
+      if (id != null) 'id': id,
+      if (taskId != null) 'task_id': taskId,
+      if (driveFileId != null) 'drive_file_id': driveFileId,
+      if (name != null) 'name': name,
+      if (mime != null) 'mime': mime,
+      if (size != null) 'size': size,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  AttachmentsCompanion copyWith({
+    Value<String>? createdAt,
+    Value<String>? updatedAt,
+    Value<int>? version,
+    Value<String>? device,
+    Value<bool>? deleted,
+    Value<bool>? dirty,
+    Value<int?>? sheetRow,
+    Value<String?>? syncedHash,
+    Value<String?>? baseSnapshot,
+    Value<String>? id,
+    Value<String?>? taskId,
+    Value<String>? driveFileId,
+    Value<String>? name,
+    Value<String>? mime,
+    Value<int>? size,
+    Value<int>? rowid,
+  }) {
+    return AttachmentsCompanion(
+      createdAt: createdAt ?? this.createdAt,
+      updatedAt: updatedAt ?? this.updatedAt,
+      version: version ?? this.version,
+      device: device ?? this.device,
+      deleted: deleted ?? this.deleted,
+      dirty: dirty ?? this.dirty,
+      sheetRow: sheetRow ?? this.sheetRow,
+      syncedHash: syncedHash ?? this.syncedHash,
+      baseSnapshot: baseSnapshot ?? this.baseSnapshot,
+      id: id ?? this.id,
+      taskId: taskId ?? this.taskId,
+      driveFileId: driveFileId ?? this.driveFileId,
+      name: name ?? this.name,
+      mime: mime ?? this.mime,
+      size: size ?? this.size,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (createdAt.present) {
+      map['created_at'] = Variable<String>(createdAt.value);
+    }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<String>(updatedAt.value);
+    }
+    if (version.present) {
+      map['version'] = Variable<int>(version.value);
+    }
+    if (device.present) {
+      map['device'] = Variable<String>(device.value);
+    }
+    if (deleted.present) {
+      map['deleted'] = Variable<bool>(deleted.value);
+    }
+    if (dirty.present) {
+      map['dirty'] = Variable<bool>(dirty.value);
+    }
+    if (sheetRow.present) {
+      map['sheet_row'] = Variable<int>(sheetRow.value);
+    }
+    if (syncedHash.present) {
+      map['synced_hash'] = Variable<String>(syncedHash.value);
+    }
+    if (baseSnapshot.present) {
+      map['base_snapshot'] = Variable<String>(baseSnapshot.value);
+    }
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (taskId.present) {
+      map['task_id'] = Variable<String>(taskId.value);
+    }
+    if (driveFileId.present) {
+      map['drive_file_id'] = Variable<String>(driveFileId.value);
+    }
+    if (name.present) {
+      map['name'] = Variable<String>(name.value);
+    }
+    if (mime.present) {
+      map['mime'] = Variable<String>(mime.value);
+    }
+    if (size.present) {
+      map['size'] = Variable<int>(size.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('AttachmentsCompanion(')
+          ..write('createdAt: $createdAt, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('version: $version, ')
+          ..write('device: $device, ')
+          ..write('deleted: $deleted, ')
+          ..write('dirty: $dirty, ')
+          ..write('sheetRow: $sheetRow, ')
+          ..write('syncedHash: $syncedHash, ')
+          ..write('baseSnapshot: $baseSnapshot, ')
+          ..write('id: $id, ')
+          ..write('taskId: $taskId, ')
+          ..write('driveFileId: $driveFileId, ')
+          ..write('name: $name, ')
+          ..write('mime: $mime, ')
+          ..write('size: $size, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 class $MetaTable extends Meta with TableInfo<$MetaTable, MetaEntry> {
   @override
   final GeneratedDatabase attachedDatabase;
@@ -6578,6 +7432,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $SectionsTable sections = $SectionsTable(this);
   late final $ChecklistTable checklist = $ChecklistTable(this);
   late final $TagsTable tags = $TagsTable(this);
+  late final $AttachmentsTable attachments = $AttachmentsTable(this);
   late final $MetaTable meta = $MetaTable(this);
   late final $DeviceStateTable deviceState = $DeviceStateTable(this);
   late final Index tasksListIdx = Index(
@@ -6592,6 +7447,14 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     'tasks_dirty_idx',
     'CREATE INDEX tasks_dirty_idx ON tasks (dirty)',
   );
+  late final Index attachmentsTaskIdx = Index(
+    'attachments_task_idx',
+    'CREATE INDEX attachments_task_idx ON attachments (task_id)',
+  );
+  late final Index attachmentsDirtyIdx = Index(
+    'attachments_dirty_idx',
+    'CREATE INDEX attachments_dirty_idx ON attachments (dirty)',
+  );
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -6603,11 +7466,14 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     sections,
     checklist,
     tags,
+    attachments,
     meta,
     deviceState,
     tasksListIdx,
     tasksParentIdx,
     tasksDirtyIdx,
+    attachmentsTaskIdx,
+    attachmentsDirtyIdx,
   ];
 }
 
@@ -9388,6 +10254,411 @@ typedef $$TagsTableProcessedTableManager =
       Tag,
       PrefetchHooks Function()
     >;
+typedef $$AttachmentsTableCreateCompanionBuilder =
+    AttachmentsCompanion Function({
+      required String createdAt,
+      required String updatedAt,
+      Value<int> version,
+      Value<String> device,
+      Value<bool> deleted,
+      Value<bool> dirty,
+      Value<int?> sheetRow,
+      Value<String?> syncedHash,
+      Value<String?> baseSnapshot,
+      required String id,
+      Value<String?> taskId,
+      Value<String> driveFileId,
+      Value<String> name,
+      Value<String> mime,
+      Value<int> size,
+      Value<int> rowid,
+    });
+typedef $$AttachmentsTableUpdateCompanionBuilder =
+    AttachmentsCompanion Function({
+      Value<String> createdAt,
+      Value<String> updatedAt,
+      Value<int> version,
+      Value<String> device,
+      Value<bool> deleted,
+      Value<bool> dirty,
+      Value<int?> sheetRow,
+      Value<String?> syncedHash,
+      Value<String?> baseSnapshot,
+      Value<String> id,
+      Value<String?> taskId,
+      Value<String> driveFileId,
+      Value<String> name,
+      Value<String> mime,
+      Value<int> size,
+      Value<int> rowid,
+    });
+
+class $$AttachmentsTableFilterComposer
+    extends Composer<_$AppDatabase, $AttachmentsTable> {
+  $$AttachmentsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get version => $composableBuilder(
+    column: $table.version,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get device => $composableBuilder(
+    column: $table.device,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get deleted => $composableBuilder(
+    column: $table.deleted,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get dirty => $composableBuilder(
+    column: $table.dirty,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get sheetRow => $composableBuilder(
+    column: $table.sheetRow,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get syncedHash => $composableBuilder(
+    column: $table.syncedHash,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get baseSnapshot => $composableBuilder(
+    column: $table.baseSnapshot,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get taskId => $composableBuilder(
+    column: $table.taskId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get driveFileId => $composableBuilder(
+    column: $table.driveFileId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get name => $composableBuilder(
+    column: $table.name,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get mime => $composableBuilder(
+    column: $table.mime,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get size => $composableBuilder(
+    column: $table.size,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$AttachmentsTableOrderingComposer
+    extends Composer<_$AppDatabase, $AttachmentsTable> {
+  $$AttachmentsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get version => $composableBuilder(
+    column: $table.version,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get device => $composableBuilder(
+    column: $table.device,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get deleted => $composableBuilder(
+    column: $table.deleted,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get dirty => $composableBuilder(
+    column: $table.dirty,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get sheetRow => $composableBuilder(
+    column: $table.sheetRow,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get syncedHash => $composableBuilder(
+    column: $table.syncedHash,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get baseSnapshot => $composableBuilder(
+    column: $table.baseSnapshot,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get taskId => $composableBuilder(
+    column: $table.taskId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get driveFileId => $composableBuilder(
+    column: $table.driveFileId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get name => $composableBuilder(
+    column: $table.name,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get mime => $composableBuilder(
+    column: $table.mime,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get size => $composableBuilder(
+    column: $table.size,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$AttachmentsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $AttachmentsTable> {
+  $$AttachmentsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get createdAt =>
+      $composableBuilder(column: $table.createdAt, builder: (column) => column);
+
+  GeneratedColumn<String> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+
+  GeneratedColumn<int> get version =>
+      $composableBuilder(column: $table.version, builder: (column) => column);
+
+  GeneratedColumn<String> get device =>
+      $composableBuilder(column: $table.device, builder: (column) => column);
+
+  GeneratedColumn<bool> get deleted =>
+      $composableBuilder(column: $table.deleted, builder: (column) => column);
+
+  GeneratedColumn<bool> get dirty =>
+      $composableBuilder(column: $table.dirty, builder: (column) => column);
+
+  GeneratedColumn<int> get sheetRow =>
+      $composableBuilder(column: $table.sheetRow, builder: (column) => column);
+
+  GeneratedColumn<String> get syncedHash => $composableBuilder(
+    column: $table.syncedHash,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get baseSnapshot => $composableBuilder(
+    column: $table.baseSnapshot,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get taskId =>
+      $composableBuilder(column: $table.taskId, builder: (column) => column);
+
+  GeneratedColumn<String> get driveFileId => $composableBuilder(
+    column: $table.driveFileId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get name =>
+      $composableBuilder(column: $table.name, builder: (column) => column);
+
+  GeneratedColumn<String> get mime =>
+      $composableBuilder(column: $table.mime, builder: (column) => column);
+
+  GeneratedColumn<int> get size =>
+      $composableBuilder(column: $table.size, builder: (column) => column);
+}
+
+class $$AttachmentsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $AttachmentsTable,
+          Attachment,
+          $$AttachmentsTableFilterComposer,
+          $$AttachmentsTableOrderingComposer,
+          $$AttachmentsTableAnnotationComposer,
+          $$AttachmentsTableCreateCompanionBuilder,
+          $$AttachmentsTableUpdateCompanionBuilder,
+          (
+            Attachment,
+            BaseReferences<_$AppDatabase, $AttachmentsTable, Attachment>,
+          ),
+          Attachment,
+          PrefetchHooks Function()
+        > {
+  $$AttachmentsTableTableManager(_$AppDatabase db, $AttachmentsTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$AttachmentsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$AttachmentsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$AttachmentsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> createdAt = const Value.absent(),
+                Value<String> updatedAt = const Value.absent(),
+                Value<int> version = const Value.absent(),
+                Value<String> device = const Value.absent(),
+                Value<bool> deleted = const Value.absent(),
+                Value<bool> dirty = const Value.absent(),
+                Value<int?> sheetRow = const Value.absent(),
+                Value<String?> syncedHash = const Value.absent(),
+                Value<String?> baseSnapshot = const Value.absent(),
+                Value<String> id = const Value.absent(),
+                Value<String?> taskId = const Value.absent(),
+                Value<String> driveFileId = const Value.absent(),
+                Value<String> name = const Value.absent(),
+                Value<String> mime = const Value.absent(),
+                Value<int> size = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => AttachmentsCompanion(
+                createdAt: createdAt,
+                updatedAt: updatedAt,
+                version: version,
+                device: device,
+                deleted: deleted,
+                dirty: dirty,
+                sheetRow: sheetRow,
+                syncedHash: syncedHash,
+                baseSnapshot: baseSnapshot,
+                id: id,
+                taskId: taskId,
+                driveFileId: driveFileId,
+                name: name,
+                mime: mime,
+                size: size,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String createdAt,
+                required String updatedAt,
+                Value<int> version = const Value.absent(),
+                Value<String> device = const Value.absent(),
+                Value<bool> deleted = const Value.absent(),
+                Value<bool> dirty = const Value.absent(),
+                Value<int?> sheetRow = const Value.absent(),
+                Value<String?> syncedHash = const Value.absent(),
+                Value<String?> baseSnapshot = const Value.absent(),
+                required String id,
+                Value<String?> taskId = const Value.absent(),
+                Value<String> driveFileId = const Value.absent(),
+                Value<String> name = const Value.absent(),
+                Value<String> mime = const Value.absent(),
+                Value<int> size = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => AttachmentsCompanion.insert(
+                createdAt: createdAt,
+                updatedAt: updatedAt,
+                version: version,
+                device: device,
+                deleted: deleted,
+                dirty: dirty,
+                sheetRow: sheetRow,
+                syncedHash: syncedHash,
+                baseSnapshot: baseSnapshot,
+                id: id,
+                taskId: taskId,
+                driveFileId: driveFileId,
+                name: name,
+                mime: mime,
+                size: size,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$AttachmentsTable, Attachment>(table),
+                  BaseReferences<_$AppDatabase, $AttachmentsTable, Attachment>(
+                    db,
+                    table,
+                    e,
+                  ),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$AttachmentsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $AttachmentsTable,
+      Attachment,
+      $$AttachmentsTableFilterComposer,
+      $$AttachmentsTableOrderingComposer,
+      $$AttachmentsTableAnnotationComposer,
+      $$AttachmentsTableCreateCompanionBuilder,
+      $$AttachmentsTableUpdateCompanionBuilder,
+      (
+        Attachment,
+        BaseReferences<_$AppDatabase, $AttachmentsTable, Attachment>,
+      ),
+      Attachment,
+      PrefetchHooks Function()
+    >;
 typedef $$MetaTableCreateCompanionBuilder = MetaCompanion Function({
   required String key,
   Value<String> value,
@@ -9682,6 +10953,8 @@ class $AppDatabaseManager {
   $$ChecklistTableTableManager get checklist =>
       $$ChecklistTableTableManager(_db, _db.checklist);
   $$TagsTableTableManager get tags => $$TagsTableTableManager(_db, _db.tags);
+  $$AttachmentsTableTableManager get attachments =>
+      $$AttachmentsTableTableManager(_db, _db.attachments);
   $$MetaTableTableManager get meta => $$MetaTableTableManager(_db, _db.meta);
   $$DeviceStateTableTableManager get deviceState =>
       $$DeviceStateTableTableManager(_db, _db.deviceState);
