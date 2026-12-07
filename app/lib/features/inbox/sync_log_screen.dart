@@ -5,6 +5,7 @@ import '../../core/db/database.dart';
 import '../../core/providers.dart';
 import '../../core/sync/sync_controller.dart';
 import '../../core/sync/sync_log.dart';
+import 'crash_log_screen.dart';
 
 /// Recent foreground and background sync outcomes on this device, refreshed whenever foreground sync state changes.
 final syncLogProvider = FutureProvider.autoDispose<List<SyncLogEntry>>((ref) {
@@ -55,6 +56,16 @@ class SyncLogScreen extends ConsumerWidget {
                 ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
                 : const Icon(Icons.sync),
             onPressed: syncing ? null : () => ref.read(syncControllerProvider.notifier).sync(),
+          ),
+          IconButton(
+            key: const Key('openCrashLog'),
+            tooltip: 'Crash log',
+            icon: const Icon(Icons.bug_report_outlined),
+            onPressed: () {
+              Navigator.of(context).push(
+                MaterialPageRoute<void>(builder: (_) => const CrashLogScreen()),
+              );
+            },
           ),
           if (hasItems)
             IconButton(
