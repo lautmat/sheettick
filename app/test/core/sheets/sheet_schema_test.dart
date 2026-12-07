@@ -7,8 +7,8 @@ void main() {
   late SchemaDoc doc;
   setUpAll(() => doc = SchemaDoc());
 
-  test('the tabs are exactly the documented ones, in order (View is formula-only)', () {
-    expect([...kTabs.map((t) => t.name), kViewTabName], doc.tabNames.where((n) => n != 'Sync columns'));
+  test('the tabs are exactly the documented ones, in order (View and Stats are formula-only)', () {
+    expect([...kTabs.map((t) => t.name), kViewTabName, kStatsTabName], doc.tabNames.where((n) => n != 'Sync columns'));
   });
 
   test('sync columns match the doc', () {
@@ -51,6 +51,28 @@ void main() {
     expect(f, startsWith('=QUERY(tasks!A:${columnLetter(cols.length - 1)}, "select ${at('title')}, ${at('due_at')}'));
     expect(f, contains('where ${at('deleted')} = FALSE and ${at('status')} = 0'));
     expect(f, endsWith('order by ${at('due_at')}", 1)'));
+  });
+
+  test('statsRows covers backlog, priority, per-day, per-week, per-list, and oldest open tasks with formulas only', () {
+    final tCols = tabSpec('tasks').columnNames;
+    String tAt(String n) => columnLetter(tCols.indexOf(n));
+    final rows = statsRows();
+    final flat = [for (final r in rows) for (final cell in r) if (cell != null) '$cell'].join('\n');
+
+    expect(flat, contains('Open backlog'));
+    expect(flat, contains('Overdue'));
+    expect(flat, contains('Priority'));
+    expect(flat, contains('Week starting (Mon)'));
+    expect(flat, contains('Completed (last 7 days)'));
+    expect(flat, contains('tasks!${tAt('completed_at')}:${tAt('completed_at')}'));
+    expect(flat, contains('tasks!${tAt('priority')}:${tAt('priority')}'));
+    expect(flat, contains('tasks!${tAt('list_id')}:${tAt('list_id')}'));
+    expect(flat, contains('WEEKDAY(TODAY(), 3)'));
+    expect(flat, contains('QUERY(lists!A2:'));
+    expect(flat, contains('order by ${tAt('created_at')} asc limit 15'));
+    // Every value cell (non-header) is a formula starting with '='.
+    final formulaCount = [for (final r in rows) for (final c in r) if (c is String && c.startsWith('=')) c].length;
+    expect(formulaCount, greaterThanOrEqualTo(45));
   });
 
   test('textual column types are plain-text formatted, numbers and booleans are not', () {

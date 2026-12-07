@@ -99,19 +99,20 @@ class SheetBootstrap {
     // 1. Tabs.
     final tabs = await backend.listTabs(id);
     final existing = {for (final t in tabs) t.title};
-    final specNames = {for (final s in kTabs) s.name, kViewTabName};
+    final specNames = {for (final s in kTabs) s.name, kViewTabName, kStatsTabName};
     final missing = [for (final s in kTabs) if (!existing.contains(s.name)) s];
     final needView = !existing.contains(kViewTabName);
+    final needStats = !existing.contains(kStatsTabName);
     // A file that has none of our tabs was never structured, so its leftover default tab ("Sheet1",
     // "Feuille 1", ...) is ours to remove. A partly structured file may hold the user's own tabs: keep those.
     final pristine = missing.length == kTabs.length;
     final remove = pristine ? [for (final t in tabs) if (!specNames.contains(t.title)) t.sheetId] : <int>[];
-    final add = [...missing, if (needView) kViewTab];
+    final add = [...missing, if (needView) kViewTab, if (needStats) kStatsTab];
     if (add.isNotEmpty || remove.isNotEmpty) {
       await backend.changeTabs(id, add: add, removeSheetIds: remove);
     }
 
-    // 2. One read: every header row, plus the meta and lists data.
+    // 2. One read: every header row, plus the meta, lists, View and Stats cells.
     final metaIndex = kTabs.length;
     final listsIndex = kTabs.indexWhere((t) => t.name == 'lists');
     final read = await backend.readRanges(id, [
@@ -119,6 +120,7 @@ class SheetBootstrap {
       'meta!A:B',
       'lists!A:AZ',
       '$kViewTabName!A1',
+      '$kStatsTabName!A1',
     ]);
     List<String> headerOf(int i) => read[i].isEmpty ? const [] : [for (final c in read[i].first) '$c'];
 
@@ -135,8 +137,11 @@ class SheetBootstrap {
       }
     }
     if (headerWrites.isNotEmpty) await backend.writeRanges(id, headerWrites);
-    final viewEmpty = read[metaIndex + 2].isEmpty;
-    if (viewEmpty) await backend.writeRanges(id, {'$kViewTabName!A1': [[viewFormula()]]}, userEntered: true);
+    final formulaWrites = <String, List<List<Object?>>>{
+      if (read[metaIndex + 2].isEmpty) '$kViewTabName!A1': [[viewFormula()]],
+      if (read[metaIndex + 3].isEmpty) '$kStatsTabName!A1': statsRows(),
+    };
+    if (formulaWrites.isNotEmpty) await backend.writeRanges(id, formulaWrites, userEntered: true);
 
     // 4. meta rows (the header was just written above when the tab is new).
     final metaRows = read[metaIndex];
