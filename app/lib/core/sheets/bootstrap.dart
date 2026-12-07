@@ -90,6 +90,7 @@ class SheetBootstrap {
     }
 
     final inboxListId = await _ensureStructure(spreadsheetId);
+    await db.setDeviceState(DeviceStateKeys.lastSheetSchemaVersion, '$kSheetSchemaVersion');
     return BootstrapResult(spreadsheetId: spreadsheetId, created: created, inboxListId: inboxListId);
   }
 
@@ -139,14 +140,31 @@ class SheetBootstrap {
 
     // 4. meta rows (the header was just written above when the tab is new).
     final metaRows = read[metaIndex];
-    final present = <String, Object?>{
-      for (final r in metaRows)
-        if (r.isNotEmpty && '${r[0]}' != 'key') '${r[0]}': r.length > 1 ? r[1] : null,
-    };
+    final metaHeader = metaRows.isEmpty ? const ['key', 'value'] : [for (final c in metaRows.first) '$c'];
+    final keyIdx = metaHeader.indexOf('key');
+    final valIdx = metaHeader.indexOf('value');
+    final metaKeyCol = keyIdx >= 0 ? keyIdx : 0;
+    final metaValCol = valIdx >= 0 ? valIdx : 1;
+    final present = <String, Object?>{};
+    int? schemaVersionRow;
+    for (var r = 0; r < metaRows.length; r++) {
+      final row = metaRows[r];
+      if (row.length <= metaKeyCol) continue;
+      final key = '${row[metaKeyCol]}';
+      if (key == 'key') continue;
+      if (key == MetaKeys.schemaVersion) schemaVersionRow = r + 1;
+      present[key] = row.length > metaValCol ? row[metaValCol] : null;
+    }
     final storedVersion = present[MetaKeys.schemaVersion];
     if (storedVersion != null) {
       final v = int.tryParse('$storedVersion');
       if (v != null && v > kSheetSchemaVersion) throw SchemaTooNewException(v, kSheetSchemaVersion);
+      if (v != null && v < kSheetSchemaVersion && schemaVersionRow != null) {
+        final colLetter = columnLetter(metaValCol);
+        await backend.writeRanges(id, {
+          'meta!$colLetter$schemaVersionRow': [['$kSheetSchemaVersion']],
+        });
+      }
     }
     final defaults = {
       MetaKeys.schemaVersion: '$kSheetSchemaVersion',

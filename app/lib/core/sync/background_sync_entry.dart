@@ -32,18 +32,19 @@ void backgroundSyncDispatcher() {
     final db = AppDatabase.open();
     try {
       final auth = AndroidAuthService(config: const OAuthConfig());
+      String? zone;
+      try {
+        zone = (await FlutterTimezone.getLocalTimezone()).identifier;
+      } catch (_) {
+        zone = null;
+      }
       final outcome = await runBackgroundSync(
         db: db,
         openClient: () async => (await auth.restoreWithoutUi())?.client,
         backendFactory: GoogleSheetsBackend.new,
         deviceIdPrefix: 'and',
+        deviceZone: zone,
         replanReminders: () async {
-          String? zone;
-          try {
-            zone = (await FlutterTimezone.getLocalTimezone()).identifier;
-          } catch (_) {
-            zone = null;
-          }
           await replanReminders(db: db, scheduler: PlatformReminderScheduler(db), zone: zone, now: DateTime.now());
         },
       );

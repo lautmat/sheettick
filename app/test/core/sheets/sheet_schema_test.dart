@@ -22,8 +22,8 @@ void main() {
     });
   }
 
-  test('only meta lacks sync columns, and no column name repeats within a tab', () {
-    expect(kTabs.where((t) => !t.hasSyncColumns).map((t) => t.name), ['meta']);
+  test('only capture and meta lack sync columns, and no column name repeats within a tab', () {
+    expect(kTabs.where((t) => !t.hasSyncColumns).map((t) => t.name), ['capture', 'meta']);
     for (final t in kTabs) {
       expect(t.columnNames.toSet().length, t.columnNames.length, reason: t.name);
     }

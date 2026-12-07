@@ -27,6 +27,7 @@ Future<CreatedTask> createQuickAddTask(
   LocalWriter writer,
   QuickAddResult parsed, {
   required String fallbackListId,
+  String? taskId,
   DateTime? defaultDay,
   int defaultPriority = 0,
   String? defaultTag,
@@ -59,6 +60,7 @@ Future<CreatedTask> createQuickAddTask(
     final priority = parsed.priority ?? (defaultPriority != 0 ? defaultPriority : null);
     final notes = content?.trim() ?? '';
     final id = await writer.insert('tasks', {
+      'id': ?taskId,
       'list_id': listId,
       'title': parsed.title,
       if (notes.isNotEmpty) 'content': notes,

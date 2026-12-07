@@ -10,6 +10,9 @@ import '../attachments/attachment_drive_backend.dart';
 import '../attachments/attachment_sync.dart';
 import '../auth/auth_service.dart' show AuthException;
 import '../db/database.dart';
+import '../providers.dart' show kAppVersion;
+import '../sheets/bootstrap.dart';
+import '../sheets/sheet_schema.dart';
 import '../time.dart';
 import '../sheets/sheets_backend.dart';
 import 'local_store.dart';
@@ -57,6 +60,7 @@ Future<BackgroundSyncOutcome> runBackgroundSync({
   required Future<void> Function() replanReminders,
   AttachmentDriveBackend Function(http.Client client)? driveFactory,
   Future<AttachmentCache?> Function()? openCache,
+  String? deviceZone,
   DateTime Function()? clock,
 }) async {
   final (:outcome, :error) = await _run(
@@ -67,6 +71,7 @@ Future<BackgroundSyncOutcome> runBackgroundSync({
     replanReminders: replanReminders,
     driveFactory: driveFactory,
     openCache: openCache,
+    deviceZone: deviceZone,
   );
   final at = (clock ?? DateTime.now)();
   try {
@@ -92,6 +97,7 @@ Future<({BackgroundSyncOutcome outcome, String? error})> _run({
   required Future<void> Function() replanReminders,
   AttachmentDriveBackend Function(http.Client client)? driveFactory,
   Future<AttachmentCache?> Function()? openCache,
+  String? deviceZone,
 }) async {
   final store = DriftLocalStore(db);
   if (await store.getState(DeviceStateKeys.spreadsheetId) == null) {
@@ -110,7 +116,12 @@ Future<({BackgroundSyncOutcome outcome, String? error})> _run({
   if (client == null) return (outcome: BackgroundSyncOutcome.signedOut, error: null);
 
   try {
+    final backend = backendFactory(client);
     final deviceId = await db.ensureDeviceId(deviceIdPrefix);
+    final knownSchema = int.tryParse(await store.getState(DeviceStateKeys.lastSheetSchemaVersion) ?? '');
+    if (knownSchema == null || knownSchema < kSheetSchemaVersion) {
+      await SheetBootstrap(backend: backend, db: db, deviceId: deviceId, appVersion: kAppVersion).run();
+    }
     final rows = await store.rowsById('attachments');
     final hasPendingUpload = rows.values.any(
       (r) => r.fields['deleted'] != true && ((r.fields['drive_file_id'] as String?) ?? '').isEmpty,
@@ -127,7 +138,7 @@ Future<({BackgroundSyncOutcome outcome, String? error})> _run({
         );
       }
     }
-    final result = await SyncEngine(backend: backendFactory(client), store: store, deviceId: deviceId).sync();
+    final result = await SyncEngine(backend: backend, store: store, deviceId: deviceId, deviceZone: deviceZone).sync();
     if (result.changedIds.values.any((ids) => ids.isNotEmpty)) {
       try {
         await replanReminders();

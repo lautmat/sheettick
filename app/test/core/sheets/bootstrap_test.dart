@@ -95,11 +95,11 @@ void main() {
       expect(row(backend, result.spreadsheetId, kViewTabName, 1), [viewFormula()]);
     });
 
-    test('writes meta.schema_version = 1 and the other meta keys', () {
+    test('writes meta.schema_version = $kSheetSchemaVersion and the other meta keys', () {
       final rows = backend.rawRows(result.spreadsheetId, 'meta');
       expect(rows, [
         ['key', 'value'],
-        ['schema_version', '1'],
+        ['schema_version', '$kSheetSchemaVersion'],
         ['compaction_epoch', '0'],
         ['created_by_app_version', '0.1.0'],
         ['settings_json', '{}'],
@@ -225,20 +225,51 @@ void main() {
     test('a sheet with a newer schema_version is refused', () async {
       final backend = FakeSheetsBackend();
       final first = await bootstrap(backend, newDevice()).run();
-      backend.setCell(first.spreadsheetId, 'meta', 2, 'value', '2');
+      backend.setCell(first.spreadsheetId, 'meta', 2, 'value', '${kSheetSchemaVersion + 1}');
 
       await expectLater(
         bootstrap(backend, newDevice(), device: 'and-0002').run(),
-        throwsA(isA<SchemaTooNewException>().having((e) => e.found, 'found', 2)),
+        throwsA(isA<SchemaTooNewException>().having((e) => e.found, 'found', kSheetSchemaVersion + 1)),
       );
     });
 
     test('a numeric schema_version typed by hand is understood too', () async {
       final backend = FakeSheetsBackend();
       final first = await bootstrap(backend, newDevice()).run();
-      backend.setCell(first.spreadsheetId, 'meta', 2, 'value', 1);
+      backend.setCell(first.spreadsheetId, 'meta', 2, 'value', kSheetSchemaVersion);
 
       await bootstrap(backend, newDevice(), device: 'and-0002').run();
+    });
+
+    test('an older schema_version spreadsheet gains the new capture tab and bumps schema_version', () async {
+      final backend = FakeSheetsBackend();
+      final file = await backend.createSpreadsheet('SheetTick');
+      final oldTabs = [for (final t in kTabs) if (t.name != 'capture') t];
+      await backend.changeTabs(file.id, add: [...oldTabs, kViewTab], removeSheetIds: [0]);
+      await backend.writeRanges(file.id, {for (final t in oldTabs) '${t.name}!A1': [t.columnNames]});
+      await backend.writeRanges(file.id, {'$kViewTabName!A1': [[viewFormula()]]}, userEntered: true);
+      await backend.appendRows(file.id, 'meta', [
+        ['schema_version', '1'],
+        ['compaction_epoch', '0'],
+        ['created_by_app_version', '0.1.0'],
+        ['settings_json', '{}'],
+      ]);
+      await backend.appendRows(file.id, 'lists', [
+        [
+          for (final c in tabSpec('lists').columnNames)
+            c == 'id'
+                ? 'inbox-1'
+                : (c == 'name' ? 'Inbox' : (c == 'is_inbox' ? true : (c == 'deleted' ? false : ''))),
+        ],
+      ]);
+
+      final db = newDevice();
+      final res = await bootstrap(backend, db).run();
+      expect(res.inboxListId, 'inbox-1');
+      expect(backend.tabTitles(file.id), contains('capture'));
+      expect(row(backend, file.id, 'capture', 1), tabSpec('capture').columnNames);
+      expect(row(backend, file.id, 'meta', 2), ['schema_version', '$kSheetSchemaVersion']);
+      expect(await db.getDeviceState(DeviceStateKeys.lastSheetSchemaVersion), '$kSheetSchemaVersion');
     });
 
     test('a header row missing a required column is refused, not silently patched', () async {

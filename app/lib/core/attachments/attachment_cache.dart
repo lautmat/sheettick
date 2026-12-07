@@ -45,9 +45,15 @@ class AttachmentCache {
     return part.rename(target.path);
   }
 
-  /// Writes [bytes] into the cache.
-  Future<File> saveBytes(String attachmentId, String name, List<int> bytes) =>
-      writeFromStream(attachmentId, name, Stream.value(bytes));
+  /// Writes [bytes] atomically into the cache via a `.part` temp file.
+  Future<File> saveBytes(String attachmentId, String name, List<int> bytes) async {
+    final target = fileFor(attachmentId, name);
+    await target.parent.create(recursive: true);
+    final part = File('${target.path}.part');
+    await part.writeAsBytes(bytes, flush: true);
+    if (await target.exists()) await target.delete();
+    return part.rename(target.path);
+  }
 
   /// Streams bytes atomically into the cache via a `.part` temp file.
   Future<File> writeFromStream(String attachmentId, String name, Stream<List<int>> stream) async {

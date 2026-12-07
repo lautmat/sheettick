@@ -6,6 +6,7 @@ import '../auth/auth_controller.dart';
 import '../db/database.dart';
 import '../providers.dart';
 import '../sheets/bootstrap.dart';
+import '../sheets/sheet_schema.dart';
 import 'local_writer.dart';
 import 'offline.dart';
 import 'sync_engine.dart';
@@ -69,7 +70,10 @@ class SyncController extends Notifier<SyncStatus> {
     try {
       final store = ref.read(localStoreProvider);
       final deviceId = await ref.read(deviceIdProvider.future);
-      if (await store.getState(DeviceStateKeys.spreadsheetId) == null) {
+      final knownSchema = int.tryParse(await store.getState(DeviceStateKeys.lastSheetSchemaVersion) ?? '');
+      if (await store.getState(DeviceStateKeys.spreadsheetId) == null ||
+          knownSchema == null ||
+          knownSchema < kSheetSchemaVersion) {
         await SheetBootstrap(backend: backend, db: db, deviceId: deviceId, appVersion: kAppVersion).run();
       }
       final drive = ref.read(attachmentDriveProvider);
@@ -87,7 +91,8 @@ class SyncController extends Notifier<SyncStatus> {
           );
         }
       }
-      await SyncEngine(backend: backend, store: store, deviceId: deviceId).sync();
+      final deviceZone = ref.read(deviceZoneProvider).value;
+      await SyncEngine(backend: backend, store: store, deviceId: deviceId, deviceZone: deviceZone).sync();
       final now = DateTime.now();
       state = SyncStatus(SyncPhase.idle, lastSyncedAt: now);
       await recordSyncLog(
