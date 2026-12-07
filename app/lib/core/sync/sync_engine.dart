@@ -57,7 +57,7 @@ class SyncEngine {
     required this.store,
     required this.deviceId,
     DateTime Function()? clock,
-    this.tabs = const ['tasks', 'lists', 'folders', 'sections', 'checklist', 'tags'],
+    this.tabs = const ['tasks', 'lists', 'folders', 'sections', 'checklist', 'tags', 'attachments'],
     this.onRowsChanged,
   }) : _clock = clock ?? DateTime.now;
 

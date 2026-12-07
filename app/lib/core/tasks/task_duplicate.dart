@@ -44,6 +44,10 @@ Future<List<RowRef>> duplicateTask(LocalWriter writer, String taskId) {
       for (final r in (await writer.store.rowsById('checklist')).values)
         if (r.fields['deleted'] != true) r.fields,
     ];
+    final attachments = [
+      for (final r in (await writer.store.rowsById('attachments')).values)
+        if (r.fields['deleted'] != true && ((r.fields['drive_file_id'] as String?) ?? '').isNotEmpty) r.fields,
+    ];
     final made = <RowRef>[];
     final copied = <String>{};
 
@@ -68,6 +72,13 @@ Future<List<RowRef>> duplicateTask(LocalWriter writer, String taskId) {
           'status': TaskStatus.open.value,
         });
         made.add((tab: 'checklist', id: itemId));
+      }
+      for (final att in attachments.where((a) => a['task_id'] == sourceId)) {
+        final attId = await writer.insert('attachments', {
+          ..._copyOf(att),
+          'task_id': id,
+        });
+        made.add((tab: 'attachments', id: attId));
       }
       final children = _inOrder(
         tasks.values.where(

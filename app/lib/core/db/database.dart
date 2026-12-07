@@ -51,7 +51,7 @@ abstract final class DeviceStateKeys {
 ///
 /// Note: [schemaVersion] is the local SQLite migration version and is unrelated to the Sheet's
 /// `meta.schema_version` (see `docs/sheet-schema.md`).
-@DriftDatabase(tables: [Tasks, Lists, Folders, Sections, Checklist, Tags, Meta, DeviceState])
+@DriftDatabase(tables: [Tasks, Lists, Folders, Sections, Checklist, Tags, Attachments, Meta, DeviceState])
 class AppDatabase extends _$AppDatabase {
   AppDatabase(super.executor);
 
@@ -59,7 +59,7 @@ class AppDatabase extends _$AppDatabase {
   factory AppDatabase.open() => AppDatabase(driftDatabase(name: 'sheettick'));
 
   @override
-  int get schemaVersion => 3;
+  int get schemaVersion => 4;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -73,7 +73,7 @@ class AppDatabase extends _$AppDatabase {
     // know about them. Fail loudly rather than let an upgraded install silently lack them: whoever raises
     // schemaVersion must write the step, and re-run the relevant FTS statements if they did not exist yet.
     onUpgrade: (m, from, to) async {
-      if (from < 1 || from > 3) {
+      if (from < 1 || from > 4) {
         throw UnsupportedError('No migration from schema $from to $to. Write one in AppDatabase.migration.');
       }
       if (from < 2) {
@@ -92,6 +92,11 @@ class AppDatabase extends _$AppDatabase {
         await customStatement(
           'INSERT INTO checklist_fts (id, task_id, title) SELECT id, task_id, title FROM checklist',
         );
+      }
+      if (from < 4) {
+        await m.createTable(attachments);
+        // Pull the `attachments` tab on the next sync even if the Sheet has not been edited since the upgrade.
+        await customStatement('DELETE FROM device_state WHERE key = ?', [DeviceStateKeys.lastDriveModifiedTime]);
       }
     },
   );

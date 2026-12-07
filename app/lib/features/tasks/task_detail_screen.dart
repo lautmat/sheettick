@@ -9,6 +9,7 @@ import '../../core/tasks/task_skip.dart';
 import '../../core/tasks/task_status.dart';
 import '../common/local_edit.dart';
 import '../common/undo.dart';
+import 'attachments_section.dart';
 import 'checklist_section.dart';
 import 'complete_task.dart';
 import 'notes_field.dart';
@@ -220,6 +221,7 @@ class _TaskDetailScreenState extends ConsumerState<TaskDetailScreen> {
             TaskAttributes(task: task),
             ChecklistSection(task: task),
             SubtasksSection(task: task, embedded: widget.embedded),
+            AttachmentsSection(task: task),
             RepeatHistorySection(task: task),
             const Divider(height: 32),
             TaskNotesField(controller: _notes),

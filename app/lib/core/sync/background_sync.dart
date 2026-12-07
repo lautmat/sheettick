@@ -1,11 +1,19 @@
+import 'dart:io' show Directory;
+
 import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:http/http.dart' as http;
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
 
+import '../attachments/attachment_cache.dart';
+import '../attachments/attachment_drive_backend.dart';
+import '../attachments/attachment_sync.dart';
 import '../auth/auth_service.dart' show AuthException;
 import '../db/database.dart';
 import '../time.dart';
 import '../sheets/sheets_backend.dart';
 import 'local_store.dart';
+import 'local_writer.dart';
 import 'sync_engine.dart';
 import 'sync_errors.dart';
 import 'sync_log.dart';
@@ -47,6 +55,8 @@ Future<BackgroundSyncOutcome> runBackgroundSync({
   required SheetsBackend Function(http.Client client) backendFactory,
   required String deviceIdPrefix,
   required Future<void> Function() replanReminders,
+  AttachmentDriveBackend Function(http.Client client)? driveFactory,
+  Future<AttachmentCache?> Function()? openCache,
   DateTime Function()? clock,
 }) async {
   final (:outcome, :error) = await _run(
@@ -55,6 +65,8 @@ Future<BackgroundSyncOutcome> runBackgroundSync({
     backendFactory: backendFactory,
     deviceIdPrefix: deviceIdPrefix,
     replanReminders: replanReminders,
+    driveFactory: driveFactory,
+    openCache: openCache,
   );
   final at = (clock ?? DateTime.now)();
   try {
@@ -78,6 +90,8 @@ Future<({BackgroundSyncOutcome outcome, String? error})> _run({
   required SheetsBackend Function(http.Client client) backendFactory,
   required String deviceIdPrefix,
   required Future<void> Function() replanReminders,
+  AttachmentDriveBackend Function(http.Client client)? driveFactory,
+  Future<AttachmentCache?> Function()? openCache,
 }) async {
   final store = DriftLocalStore(db);
   if (await store.getState(DeviceStateKeys.spreadsheetId) == null) {
@@ -97,6 +111,22 @@ Future<({BackgroundSyncOutcome outcome, String? error})> _run({
 
   try {
     final deviceId = await db.ensureDeviceId(deviceIdPrefix);
+    final rows = await store.rowsById('attachments');
+    final hasPendingUpload = rows.values.any(
+      (r) => r.fields['deleted'] != true && ((r.fields['drive_file_id'] as String?) ?? '').isEmpty,
+    );
+    if (hasPendingUpload) {
+      final cache = await (openCache != null
+          ? openCache()
+          : getApplicationSupportDirectory().then((d) => AttachmentCache(Directory(p.join(d.path, 'attachments')))));
+      if (cache != null) {
+        await uploadPendingAttachments(
+          writer: LocalWriter(store, deviceId: deviceId),
+          drive: (driveFactory ?? GoogleAttachmentDriveBackend.new)(client),
+          cache: cache,
+        );
+      }
+    }
     final result = await SyncEngine(backend: backendFactory(client), store: store, deviceId: deviceId).sync();
     if (result.changedIds.values.any((ids) => ids.isNotEmpty)) {
       try {

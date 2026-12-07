@@ -1,11 +1,15 @@
-import 'dart:io' show Platform;
+import 'dart:io' show Directory, Platform;
 
 import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:flutter/services.dart' show MissingPluginException;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_timezone/flutter_timezone.dart';
 import 'package:http/http.dart' as http;
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
 
+import 'attachments/attachment_cache.dart';
+import 'attachments/attachment_drive_backend.dart';
 import 'auth/auth_controller.dart';
 import 'db/database.dart';
 import 'reminders/reminder_scheduler.dart';
@@ -64,4 +68,22 @@ final sheetsBackendProvider = Provider<SheetsBackend?>((ref) {
   final session = ref.watch(authControllerProvider.select((s) => s.session));
   if (session == null) return null;
   return ref.watch(backendFactoryProvider)(session.client);
+});
+
+/// Builds the Google Drive attachment client for a signed-in user. Tests override this with a fake.
+final attachmentDriveFactoryProvider = Provider<AttachmentDriveBackend Function(http.Client)>(
+  (ref) => GoogleAttachmentDriveBackend.new,
+);
+
+/// The Drive attachment backend, or null while the user is not signed in.
+final attachmentDriveProvider = Provider<AttachmentDriveBackend?>((ref) {
+  final session = ref.watch(authControllerProvider.select((s) => s.session));
+  if (session == null) return null;
+  return ref.watch(attachmentDriveFactoryProvider)(session.client);
+});
+
+/// On-disk cache directory for task attachments. Tests may override this with a temp directory.
+final attachmentCacheProvider = FutureProvider<AttachmentCache>((ref) async {
+  final support = await getApplicationSupportDirectory();
+  return AttachmentCache(Directory(p.join(support.path, 'attachments')));
 });

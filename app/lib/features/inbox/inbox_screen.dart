@@ -867,6 +867,7 @@ class _TaskTile extends ConsumerWidget {
         : null;
     final checklist = ref.watch(checklistProgressProvider.select((v) => v.value?[task.id]));
     final subtasks = ref.watch(subtaskProgressProvider.select((progress) => progress[task.id]));
+    final attachmentCount = ref.watch(attachmentCountsProvider.select((v) => v.value?[task.id] ?? 0));
     final actions = <PopupMenuEntry<String>>[
       if (canSkipOccurrence(task)) const PopupMenuItem(value: 'skip', child: Text('Skip this occurrence')),
       if (menu) ...[
@@ -894,6 +895,7 @@ class _TaskTile extends ConsumerWidget {
       dateColor: overdue ? Theme.of(context).colorScheme.error : null,
       checklist: checklist,
       subtasks: subtasks,
+      attachmentCount: attachmentCount,
       reminder: hasReminder(task),
       repeats: isRepeating(task),
       note: hasNote(task),
