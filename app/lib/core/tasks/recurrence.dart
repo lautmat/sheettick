@@ -74,8 +74,10 @@ const _maxLooked = 2000;
 ///
 /// The task's own moment is its due. With [RepeatFrom.due] the next one is the next occurrence of the rule after that
 /// moment and after [completedWall], so a task finished late does not come back already overdue many times over. With
-/// [RepeatFrom.completion] the rule is counted from the day it was finished (at the same time of day). Occurrences on a
-/// day in [exDates] are skipped.
+/// [RepeatFrom.completion] the rule is counted from the day it was finished (at the same time of day), stripping pinned
+/// schedule selectors (`BYDAY`, `BYMONTHDAY`, `BYMONTH`, `BYSETPOS`, `BYYEARDAY`, `BYWEEKNO`) so e.g. a weekly task
+/// finished on Wednesday repeats the next Wednesday rather than snapping back to an old weekday. Occurrences on a day in
+/// [exDates] are skipped.
 NextOccurrence? nextOccurrence({
   required String? rrule,
   required RepeatFrom repeatFrom,
@@ -93,19 +95,29 @@ NextOccurrence? nextOccurrence({
   final completedDay = dayOf(completedWall);
   final DateTime from;
   final DateTime after;
+  final RecurrenceRule effectiveRule;
   if (repeatFrom == RepeatFrom.completion) {
     from = dates.allDay ? completedDay : DateTime.utc(completedDay.year, completedDay.month, completedDay.day, due.hour, due.minute);
     after = from;
+    effectiveRule = rule.copyWith(
+      byWeekDays: const [],
+      byMonthDays: const [],
+      byYearDays: const [],
+      byWeeks: const [],
+      byMonths: const [],
+      bySetPositions: const [],
+    );
   } else {
     from = due;
     final completed = dates.allDay ? completedDay : DateTime.utc(completedWall.year, completedWall.month, completedWall.day, completedWall.hour, completedWall.minute);
     after = completed.isAfter(due) ? completed : due;
+    effectiveRule = rule;
   }
 
   final skipped = exDays(exDates);
   DateTime? next;
   var looked = 0;
-  for (final candidate in rule.getInstances(start: from, after: after)) {
+  for (final candidate in effectiveRule.getInstances(start: from, after: after)) {
     if (++looked > _maxLooked) break;
     if (skipped.contains(_day(candidate))) continue;
     next = candidate;

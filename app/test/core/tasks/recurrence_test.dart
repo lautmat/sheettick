@@ -93,14 +93,44 @@ void main() {
       expect(n.dates.due, w(2026, 11, 13));
     });
 
-    test('weekly on Monday, finished on a Wednesday: the next Monday', () {
+    test('weekly with BYDAY=MO, finished on a Wednesday: counts 1 week from Wednesday', () {
       final n = next(
         'RRULE:FREQ=WEEKLY;BYDAY=MO',
         dayTask(w(2026, 11, 9)),
         completed: w(2026, 11, 11, 8),
         from: RepeatFrom.completion,
       )!;
-      expect(n.dates.due, w(2026, 11, 16));
+      expect(n.dates.due, w(2026, 11, 18));
+    });
+
+    test('every 2 weeks with BYDAY=MO,TH, finished on Wednesday: 2 weeks from Wednesday', () {
+      final n = next(
+        'RRULE:FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,TH',
+        dayTask(w(2026, 11, 9)),
+        completed: w(2026, 11, 11, 8),
+        from: RepeatFrom.completion,
+      )!;
+      expect(n.dates.due, w(2026, 11, 25));
+    });
+
+    test('monthly with BYMONTHDAY=15, finished on the 20th: counts 1 month from the 20th', () {
+      final n = next(
+        'RRULE:FREQ=MONTHLY;BYMONTHDAY=15',
+        dayTask(w(2026, 11, 15)),
+        completed: w(2026, 11, 20, 9),
+        from: RepeatFrom.completion,
+      )!;
+      expect(n.dates.due, w(2026, 12, 20));
+    });
+
+    test('yearly with BYMONTH and BYMONTHDAY, finished on another date: counts 1 year from completion', () {
+      final n = next(
+        'RRULE:FREQ=YEARLY;BYMONTH=3;BYMONTHDAY=10',
+        dayTask(w(2026, 3, 10)),
+        completed: w(2026, 4, 5, 11),
+        from: RepeatFrom.completion,
+      )!;
+      expect(n.dates.due, w(2027, 4, 5));
     });
 
     test('a timed task keeps its time of day on the new day', () {
