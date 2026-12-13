@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -51,10 +53,13 @@ class _TaskDetailScreenState extends ConsumerState<TaskDetailScreen> {
 
   late final Future<void> Function() _flushHook = _saveEdits;
   TaskPaneFlush? _flush;
+  Timer? _autosaveTimer;
 
   @override
   void initState() {
     super.initState();
+    _title.addListener(_scheduleAutosave);
+    _notes.addListener(_scheduleAutosave);
     if (widget.embedded) {
       final flush = ref.read(taskPaneFlushProvider);
       flush.run = _flushHook;
@@ -62,8 +67,18 @@ class _TaskDetailScreenState extends ConsumerState<TaskDetailScreen> {
     }
   }
 
+  void _scheduleAutosave() {
+    _autosaveTimer?.cancel();
+    _autosaveTimer = Timer(const Duration(milliseconds: 1500), () {
+      if (mounted) unawaited(_saveEdits());
+    });
+  }
+
   @override
   void dispose() {
+    _autosaveTimer?.cancel();
+    _title.removeListener(_scheduleAutosave);
+    _notes.removeListener(_scheduleAutosave);
     // The pane that replaces this one has registered itself by now; only clear our own hook.
     if (_flush != null && identical(_flush!.run, _flushHook)) _flush!.run = null;
     _title.dispose();
@@ -73,6 +88,7 @@ class _TaskDetailScreenState extends ConsumerState<TaskDetailScreen> {
 
   /// Writes the fields the user changed. A blank title is not saved, so the last real title stays.
   Future<void> _saveEdits() async {
+    _autosaveTimer?.cancel();
     // Nothing is written until the row has loaded, and never to a task that sync has deleted.
     final taskAsync = ref.read(taskProvider(_id));
     if (taskAsync.isLoading || (taskAsync.value?.deleted ?? false)) return;
@@ -203,12 +219,12 @@ class _TaskDetailScreenState extends ConsumerState<TaskDetailScreen> {
           ],
         ),
         body: ListView(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
           children: [
             TextField(
               key: const Key('taskTitleField'),
               controller: _title,
-              maxLines: 1,
+              maxLines: null,
               style: theme.textTheme.titleLarge,
               textInputAction: TextInputAction.done,
               decoration: const InputDecoration(hintText: 'Title', border: InputBorder.none),
