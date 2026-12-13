@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/db/database.dart';
+import '../../core/providers.dart';
 import 'task_detail_screen.dart';
 
 /// Windows at least this wide show an opened task beside the list, as TickTick does; narrower ones open it as a page.
@@ -46,3 +47,44 @@ Future<void> openTask(BuildContext context, WidgetRef ref, Task task) async {
   }
   await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => TaskDetailScreen(task: task)));
 }
+
+/// Resizable pane width persisted in `device_state` (never synced).
+class PaneWidth extends Notifier<double> {
+  PaneWidth({required this.key, required this.fallback, required this.min, required this.max});
+
+  final String key;
+  final double fallback;
+  final double min;
+  final double max;
+
+  @override
+  double build() {
+    _load();
+    return fallback;
+  }
+
+  Future<void> _load() async {
+    final raw = await ref.read(appDatabaseProvider).getDeviceState(key);
+    final parsed = raw == null ? null : double.tryParse(raw);
+    if (parsed != null && parsed.isFinite) {
+      final clamped = parsed.clamp(min, max).toDouble();
+      if (state != clamped) state = clamped;
+    }
+  }
+
+  void setTemp(double value) {
+    state = value.clamp(min, max).toDouble();
+  }
+
+  Future<void> persist() async {
+    await ref.read(appDatabaseProvider).setDeviceState(key, state.toStringAsFixed(0));
+  }
+}
+
+final sidebarWidthProvider = NotifierProvider<PaneWidth, double>(
+  () => PaneWidth(key: DeviceStateKeys.sidebarWidth, fallback: 280, min: 200, max: 420),
+);
+
+final taskPaneWidthProvider = NotifierProvider<PaneWidth, double>(
+  () => PaneWidth(key: DeviceStateKeys.taskPaneWidth, fallback: 420, min: 300, max: 600),
+);

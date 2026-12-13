@@ -52,6 +52,12 @@ abstract final class DeviceStateKeys {
   /// Prefix of the rows holding parent task ids whose subtasks are folded on this device (see
   /// `features/inbox/inbox_providers.dart`). Not synced.
   static const collapsedParentPrefix = 'collapsed_parent:';
+
+  /// Sidebar width in pixels on wide desktop layouts. Not synced.
+  static const sidebarWidth = 'sidebar_width';
+
+  /// Task detail pane width in pixels on wide desktop layouts. Not synced.
+  static const taskPaneWidth = 'task_pane_width';
 }
 
 /// Local SQLite database. The UI reads and writes only this; the sync engine reconciles it with the Sheet.

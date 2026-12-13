@@ -1,3 +1,4 @@
+import 'package:drift/drift.dart' show BooleanExpressionOperators;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -5,9 +6,11 @@ import '../../core/db/database.dart';
 import '../../core/providers.dart';
 import '../../core/tasks/smart_lists.dart';
 import '../../core/tasks/tags.dart';
+import '../../core/tasks/task_dates.dart';
 import '../../core/tasks/task_postpone.dart';
 import '../../core/sync/sync_controller.dart';
 import '../../core/tasks/task_bulk.dart';
+import '../../core/tasks/task_status.dart';
 import '../common/colour_dialog.dart';
 import '../common/local_edit.dart';
 import '../common/name_dialog.dart';
@@ -20,6 +23,83 @@ import 'lists_providers.dart';
 const kSidebarBreakpoint = 720.0;
 const kSidebarWidth = 280.0;
 
+/// Open task counts shown in the sidebar.
+class SidebarCounts {
+  const SidebarCounts({
+    this.smart = const {},
+    this.todayOverdue = 0,
+    this.lists = const {},
+    this.tags = const {},
+  });
+
+  final Map<SmartList, int> smart;
+  final int todayOverdue;
+  final Map<String, int> lists;
+  final Map<String, int> tags;
+}
+
+final sidebarCountsProvider = StreamProvider<SidebarCounts>((ref) {
+  final db = ref.watch(appDatabaseProvider);
+  final zone = ref.watch(deviceZoneProvider).value;
+  final query = db.select(db.tasks)
+    ..where((t) => t.deleted.equals(false) & t.status.equals(TaskStatus.open.value));
+  return query.watch().map((tasks) {
+    final now = DateTime.now();
+    final wallNow = TaskDates(zone: zone).wallOf(now);
+    final smart = <SmartList, int>{
+      SmartList.today: 0,
+      SmartList.tomorrow: 0,
+      SmartList.next7Days: 0,
+      SmartList.all: 0,
+      SmartList.noDate: 0,
+    };
+    var overdue = 0;
+    final lists = <String, int>{};
+    final tags = <String, int>{};
+
+    for (final task in tasks) {
+      final listId = task.listId;
+      if (listId != null) {
+        lists[listId] = (lists[listId] ?? 0) + 1;
+      }
+      for (final tag in parseTags(task.tags)) {
+        final key = tag.toLowerCase();
+        tags[key] = (tags[key] ?? 0) + 1;
+      }
+      for (final s in smart.keys) {
+        if (smartListHas(s, task, now: now, zone: zone)) {
+          smart[s] = smart[s]! + 1;
+        }
+      }
+      final day = TaskDates.fromRow(
+        dueAt: task.dueAt,
+        allDay: task.allDay,
+        tz: task.tz,
+        deviceZone: zone,
+      ).due;
+      if (day != null && daysBetween(wallNow, day) < 0) {
+        overdue++;
+      }
+    }
+
+    return SidebarCounts(smart: smart, todayOverdue: overdue, lists: lists, tags: tags);
+  });
+});
+
+/// Folder ids collapsed in the sidebar.
+class CollapsedFolders extends Notifier<Set<String>> {
+  @override
+  Set<String> build() => const {};
+
+  void toggle(String folderId) {
+    state = state.contains(folderId)
+        ? state.where((id) => id != folderId).toSet()
+        : {...state, folderId};
+  }
+}
+
+final collapsedFoldersProvider = NotifierProvider<CollapsedFolders, Set<String>>(CollapsedFolders.new);
+
 /// Folders with their lists, the Archived lists, tags, and buttons to add a list or a folder.
 class ListsSidebar extends ConsumerWidget {
   const ListsSidebar({super.key});
@@ -29,6 +109,7 @@ class ListsSidebar extends ConsumerWidget {
     final lists = ref.watch(sidebarListsProvider).value ?? const <TaskList>[];
     final folders = ref.watch(foldersProvider).value ?? const <Folder>[];
     final tags = ref.watch(tagsProvider).value ?? const <Tag>[];
+    final collapsedFolders = ref.watch(collapsedFoldersProvider);
     final folderIds = {for (final f in folders) f.id};
     // A list whose folder was deleted shows at the top level.
     bool inFolder(TaskList l) => !l.isInbox && l.folderId != null && folderIds.contains(l.folderId);
@@ -43,8 +124,9 @@ class ListsSidebar extends ConsumerWidget {
         const Divider(),
         for (final l in live.where((l) => !inFolder(l))) _ListTile(list: l),
         for (final f in folders) ...[
-          _FolderHeader(folder: f),
-          for (final l in live.where((l) => l.folderId == f.id && !l.isInbox)) _ListTile(list: l, indented: true),
+          _FolderHeader(folder: f, collapsed: collapsedFolders.contains(f.id)),
+          if (!collapsedFolders.contains(f.id))
+            for (final l in live.where((l) => l.folderId == f.id && !l.isInbox)) _ListTile(list: l, indented: true),
         ],
         if (archived.isNotEmpty) _ArchivedSection(lists: archived),
         const Divider(),
@@ -109,15 +191,53 @@ class _SmartTile extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final tile = ListTile(
-      key: Key('smart-${smart.name}'),
-      selected: ref.watch(selectedSmartListProvider) == smart,
-      leading: Icon(_smartIcons[smart]),
-      title: Text(smart.label),
-      onTap: () {
-        openSmartList(ref, smart);
-        Scaffold.maybeOf(context)?.closeDrawer();
-      },
+    final scheme = Theme.of(context).colorScheme;
+    final counts = ref.watch(sidebarCountsProvider).value ?? const SidebarCounts();
+    final count = counts.smart[smart] ?? 0;
+    final overdue = smart == SmartList.today ? counts.todayOverdue : 0;
+
+    final tile = Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 1),
+      child: ListTile(
+        key: Key('smart-${smart.name}'),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+        selectedTileColor: scheme.primaryContainer.withValues(alpha: 0.45),
+        selected: ref.watch(selectedSmartListProvider) == smart,
+        leading: Icon(_smartIcons[smart]),
+        title: Text(smart.label),
+        trailing: (count == 0 && overdue == 0)
+            ? null
+            : Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (overdue > 0)
+                    Container(
+                      margin: const EdgeInsets.only(right: 6),
+                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                      decoration: BoxDecoration(
+                        color: scheme.errorContainer,
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Text(
+                        '$overdue',
+                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                              color: scheme.onErrorContainer,
+                              fontWeight: FontWeight.w600,
+                            ),
+                      ),
+                    ),
+                  if (count > 0)
+                    Text(
+                      '$count',
+                      style: Theme.of(context).textTheme.labelMedium?.copyWith(color: scheme.onSurfaceVariant),
+                    ),
+                ],
+              ),
+        onTap: () {
+          openSmartList(ref, smart);
+          Scaffold.maybeOf(context)?.closeDrawer();
+        },
+      ),
     );
     // Dropping tasks on Today or Tomorrow gives them that day.
     final day = switch (smart) {
@@ -149,20 +269,81 @@ class _ListTile extends ConsumerWidget {
   }
 
   Widget _tile(BuildContext context, WidgetRef ref, ColorScheme scheme, String? activeId) {
-    return ListTile(
-      key: Key('list-${list.id}'),
-      contentPadding: EdgeInsets.only(left: indented ? 32 : 16, right: list.isInbox ? 16 : 0),
-      selected: activeId == list.id,
-      leading: list.isInbox
-          ? const Icon(Icons.inbox_outlined)
-          : Icon(Icons.circle, size: 12, color: parseHexColour(list.color) ?? scheme.outlineVariant),
-      title: Text(list.name.isEmpty ? '(untitled)' : list.name, overflow: TextOverflow.ellipsis),
-      trailing: list.isInbox ? null : _ListMenu(list: list),
-      onTap: () {
-        openList(ref, list.id);
-        Scaffold.maybeOf(context)?.closeDrawer();
-      },
+    final counts = ref.watch(sidebarCountsProvider).value ?? const SidebarCounts();
+    final count = counts.lists[list.id] ?? 0;
+
+    final tile = Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 1),
+      child: ListTile(
+        key: Key('list-${list.id}'),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+        selectedTileColor: scheme.primaryContainer.withValues(alpha: 0.45),
+        contentPadding: EdgeInsets.only(left: indented ? 24 : 12, right: list.isInbox ? 12 : 0),
+        selected: activeId == list.id,
+        leading: list.isInbox
+            ? const Icon(Icons.inbox_outlined)
+            : Icon(Icons.circle, size: 12, color: parseHexColour(list.color) ?? scheme.outlineVariant),
+        title: Text(list.name.isEmpty ? '(untitled)' : list.name, overflow: TextOverflow.ellipsis),
+        trailing: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (count > 0)
+              Padding(
+                padding: EdgeInsets.only(right: list.isInbox ? 0 : 2),
+                child: Text(
+                  '$count',
+                  style: Theme.of(context).textTheme.labelMedium?.copyWith(color: scheme.onSurfaceVariant),
+                ),
+              ),
+            if (!list.isInbox) _ListMenu(list: list),
+          ],
+        ),
+        onTap: () {
+          openList(ref, list.id);
+          Scaffold.maybeOf(context)?.closeDrawer();
+        },
+      ),
     );
+    if (list.isInbox) return tile;
+    return GestureDetector(
+      behavior: HitTestBehavior.translucent,
+      onSecondaryTapDown: (d) => _showListContextMenu(context, ref, d.globalPosition, list),
+      child: tile,
+    );
+  }
+}
+
+Future<void> _showListContextMenu(
+  BuildContext context,
+  WidgetRef ref,
+  Offset globalPosition,
+  TaskList list,
+) async {
+  final overlay = Overlay.of(context).context.findRenderObject() as RenderBox;
+  final action = await showMenu<_ListAction>(
+    context: context,
+    position: RelativeRect.fromRect(globalPosition & Size.zero, Offset.zero & overlay.size),
+    items: const [
+      PopupMenuItem(value: _ListAction.rename, child: Text('Rename')),
+      PopupMenuItem(value: _ListAction.colour, child: Text('Colour')),
+      PopupMenuItem(value: _ListAction.move, child: Text('Move to folder')),
+      PopupMenuItem(value: _ListAction.archive, child: Text('Archive')),
+      PopupMenuItem(value: _ListAction.delete, child: Text('Delete')),
+    ],
+  );
+  if (action == null || !context.mounted) return;
+  switch (action) {
+    case _ListAction.rename:
+      await _renameList(context, ref, list);
+    case _ListAction.colour:
+      await _colourList(context, ref, list);
+    case _ListAction.move:
+      await _moveList(context, ref, list);
+    case _ListAction.archive:
+      if (ref.read(selectedListIdProvider) == list.id) ref.read(selectedListIdProvider.notifier).select(null);
+      await updateRow(ref, 'lists', list.id, {'archived': true});
+    case _ListAction.delete:
+      await _deleteList(context, ref, list);
   }
 }
 
@@ -327,16 +508,31 @@ Future<void> _deleteList(BuildContext context, WidgetRef ref, TaskList list) asy
 enum _FolderAction { rename, delete }
 
 class _FolderHeader extends ConsumerWidget {
-  const _FolderHeader({required this.folder});
+  const _FolderHeader({required this.folder, required this.collapsed});
 
   final Folder folder;
+  final bool collapsed;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     return ListTile(
       key: Key('folder-${folder.id}'),
       dense: true,
-      leading: const Icon(Icons.folder_outlined),
+      leading: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          IconButton(
+            key: Key('folderToggle-${folder.id}'),
+            tooltip: collapsed ? 'Expand folder' : 'Collapse folder',
+            padding: EdgeInsets.zero,
+            constraints: const BoxConstraints(minWidth: 24, minHeight: 24),
+            icon: Icon(collapsed ? Icons.chevron_right : Icons.expand_more, size: 18),
+            onPressed: () => ref.read(collapsedFoldersProvider.notifier).toggle(folder.id),
+          ),
+          const SizedBox(width: 2),
+          const Icon(Icons.folder_outlined, size: 18),
+        ],
+      ),
       title: Text(
         folder.name.isEmpty ? '(untitled)' : folder.name,
         style: Theme.of(context).textTheme.titleSmall,
@@ -414,20 +610,38 @@ class _TagTile extends ConsumerWidget {
     final inSmart = ref.watch(selectedSmartListProvider) != null;
     final activeTagId = inSmart ? null : ref.watch(selectedTagIdProvider);
     final colour = parseHexColour(tag.color);
+    final scheme = Theme.of(context).colorScheme;
+    final counts = ref.watch(sidebarCountsProvider).value ?? const SidebarCounts();
+    final count = counts.tags[tag.name.toLowerCase()] ?? 0;
     final indent = depth > 4 ? 4 : depth;
-    return ListTile(
-      key: Key('tag-${tag.id}'),
-      contentPadding: EdgeInsets.only(left: 16.0 + 16.0 * indent, right: 0),
-      selected: activeTagId == tag.id,
-      leading: colour != null
-          ? Icon(Icons.circle, size: 12, color: colour)
-          : const Icon(Icons.tag, size: 16),
-      title: Text(tag.name.isEmpty ? '(untitled)' : tag.name, overflow: TextOverflow.ellipsis),
-      trailing: _TagMenu(tag: tag),
-      onTap: () {
-        openTag(ref, tag.id);
-        Scaffold.maybeOf(context)?.closeDrawer();
-      },
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 1),
+      child: ListTile(
+        key: Key('tag-${tag.id}'),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+        selectedTileColor: scheme.primaryContainer.withValues(alpha: 0.45),
+        contentPadding: EdgeInsets.only(left: 12.0 + 16.0 * indent, right: 0),
+        selected: activeTagId == tag.id,
+        leading: colour != null
+            ? Icon(Icons.circle, size: 12, color: colour)
+            : const Icon(Icons.tag, size: 16),
+        title: Text(tag.name.isEmpty ? '(untitled)' : tag.name, overflow: TextOverflow.ellipsis),
+        trailing: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (count > 0)
+              Text(
+                '$count',
+                style: Theme.of(context).textTheme.labelMedium?.copyWith(color: scheme.onSurfaceVariant),
+              ),
+            _TagMenu(tag: tag),
+          ],
+        ),
+        onTap: () {
+          openTag(ref, tag.id);
+          Scaffold.maybeOf(context)?.closeDrawer();
+        },
+      ),
     );
   }
 }
