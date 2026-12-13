@@ -169,7 +169,89 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
             ),
           ],
         ),
-        bottomNavigationBar: selecting ? SelectionBar(onAction: _runBulk) : null,
+        bottomNavigationBar: selecting
+            ? SelectionBar(onAction: _runBulk)
+            : (!wide
+                ? Builder(
+                    builder: (navCtx) {
+                      final selectedIndex = smart == SmartList.today
+                          ? 0
+                          : (smart == null && activeTag == null && (active.value?.isInbox ?? true))
+                              ? 1
+                              : 2;
+                      return NavigationBar(
+                        key: const Key('mobileNavBar'),
+                        height: 64,
+                        selectedIndex: selectedIndex,
+                        onDestinationSelected: (index) {
+                          switch (index) {
+                            case 0:
+                              openSmartList(ref, SmartList.today);
+                            case 1:
+                              openList(ref, null);
+                            case 2:
+                              Scaffold.of(navCtx).openDrawer();
+                            case 3:
+                              Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const SearchScreen()));
+                          }
+                        },
+                        destinations: const [
+                          NavigationDestination(
+                            key: Key('navToday'),
+                            icon: Icon(Icons.today_outlined),
+                            label: 'Today',
+                          ),
+                          NavigationDestination(
+                            key: Key('navInbox'),
+                            icon: Icon(Icons.inbox_outlined),
+                            label: 'Inbox',
+                          ),
+                          NavigationDestination(
+                            key: Key('navLists'),
+                            icon: Icon(Icons.folder_outlined),
+                            label: 'Lists',
+                          ),
+                          NavigationDestination(
+                            key: Key('navSearch'),
+                            icon: Icon(Icons.search),
+                            label: 'Search',
+                          ),
+                        ],
+                      );
+                    },
+                  )
+                : null),
+        floatingActionButton: (!wide && !selecting)
+            ? FloatingActionButton(
+                key: const Key('quickAddFab'),
+                tooltip: 'Quick add task',
+                onPressed: () {
+                  final listId = active.value?.id ??
+                      ref.read(sidebarListsProvider).value?.where((l) => l.isInbox).firstOrNull?.id;
+                  if (listId == null) return;
+                  showModalBottomSheet<void>(
+                    context: context,
+                    isScrollControlled: true,
+                    builder: (sheetCtx) => Padding(
+                      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(sheetCtx).bottom),
+                      child: SafeArea(
+                        child: _AddBar(
+                          listId: listId,
+                          smart: smart,
+                          defaultTag: activeTag?.name,
+                          fieldKey: const Key('quickAddSheetField'),
+                          autofocus: true,
+                          onCreated: () {
+                            if (sheetCtx.mounted) Navigator.of(sheetCtx).pop();
+                          },
+                        ),
+                      ),
+                    ),
+                  );
+                },
+                child: const Icon(Icons.add),
+              )
+            : null,
       ),
     );
     if (!wide) return screen;
@@ -1125,12 +1207,22 @@ class _TaskTileState extends ConsumerState<_TaskTile> {
 }
 
 class _AddBar extends ConsumerStatefulWidget {
-  const _AddBar({required this.listId, this.smart, this.defaultTag});
+  const _AddBar({
+    required this.listId,
+    this.smart,
+    this.defaultTag,
+    this.fieldKey = const Key('addTaskField'),
+    this.autofocus = false,
+    this.onCreated,
+  });
 
   /// The list on screen: where a task goes when its text names no list and no default list is configured.
   final String listId;
   final SmartList? smart;
   final String? defaultTag;
+  final Key fieldKey;
+  final bool autofocus;
+  final VoidCallback? onCreated;
 
   @override
   ConsumerState<_AddBar> createState() => _AddBarState();
@@ -1243,6 +1335,7 @@ class _AddBarState extends ConsumerState<_AddBar> {
         SnackBar(content: Text('There is no list called "$missingList", so the task was added to this list.')),
       );
     }
+    widget.onCreated?.call();
   }
 
   /// What the text will become, in a few words, or null when it is plain text or the device zone is not known yet
@@ -1277,9 +1370,10 @@ class _AddBarState extends ConsumerState<_AddBar> {
     final zone = ref.watch(deviceZoneProvider).value;
     final voiceSupported = ref.watch(voiceInputProvider).isSupported;
     final preview = _previewText(zone);
+    final narrowInline = !widget.autofocus && MediaQuery.sizeOf(context).width < kSplitBreakpoint;
     return SafeArea(
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
+        padding: EdgeInsets.fromLTRB(16, 8, narrowInline ? 80 : 8, 8),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -1310,9 +1404,10 @@ class _AddBarState extends ConsumerState<_AddBar> {
               children: [
                 Expanded(
                   child: TextField(
-                    key: const Key('addTaskField'),
+                    key: widget.fieldKey,
                     controller: _controller,
                     focusNode: _focus,
+                    autofocus: widget.autofocus,
                     textInputAction: TextInputAction.done,
                     decoration: const InputDecoration(
                       hintText: 'Add a task: "call Sam fri 3pm #work !high"',
