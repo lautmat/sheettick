@@ -1,5 +1,7 @@
 import 'dart:async' show unawaited;
+import 'dart:io' show Platform;
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
@@ -749,7 +751,7 @@ class _CompletedHeader extends ConsumerWidget {
   }
 }
 
-class _TaskTile extends ConsumerWidget {
+class _TaskTile extends ConsumerStatefulWidget {
   const _TaskTile({
     super.key,
     required this.task,
@@ -797,10 +799,50 @@ class _TaskTile extends ConsumerWidget {
   final bool canMoveDown;
   final String? moveDownBeforeId;
 
+  @override
+  ConsumerState<_TaskTile> createState() => _TaskTileState();
+}
+
+class _TaskTileState extends ConsumerState<_TaskTile> {
+  bool _hovered = false;
+
+  Task get task => widget.task;
+  bool get showList => widget.showList;
+  bool get collapsed => widget.collapsed;
+  bool get shellHoldsPress => widget.shellHoldsPress;
+  bool get menu => widget.menu;
+  int get depth => widget.depth;
+  String? get above => widget.above;
+  String? get section => widget.section;
+  String? get listId => widget.listId;
+  String? get moveUpBeforeId => widget.moveUpBeforeId;
+  bool get canMoveDown => widget.canMoveDown;
+  String? get moveDownBeforeId => widget.moveDownBeforeId;
+
   bool get _done => task.status == TaskStatus.completed.value;
 
-  Future<void> _toggle(BuildContext context, WidgetRef ref, bool done) =>
-      setStatusWithSubtasks(context, ref, task, done ? TaskStatus.completed : TaskStatus.open);
+  Future<void> _toggle(BuildContext context, WidgetRef ref, bool done) {
+    if (!kIsWeb && Platform.isAndroid) {
+      unawaited(HapticFeedback.lightImpact());
+    }
+    return setStatusWithSubtasks(context, ref, task, done ? TaskStatus.completed : TaskStatus.open);
+  }
+
+  Future<void> _showContextMenu(BuildContext context, Offset globalPosition, List<PopupMenuEntry<String>> items) async {
+    final overlay = Overlay.of(context).context.findRenderObject() as RenderBox?;
+    if (overlay == null) return;
+    final value = await showMenu<String>(
+      context: context,
+      position: RelativeRect.fromRect(
+        Rect.fromLTWH(globalPosition.dx, globalPosition.dy, 0, 0),
+        Offset.zero & overlay.size,
+      ),
+      items: items,
+    );
+    if (value != null && context.mounted) {
+      await _onMenu(context, ref, value);
+    }
+  }
 
   /// Makes this task a subtask of [parentId], or back to a top-level task when it is null. Its `section_id` is set to
   /// the section it is shown in, so an outdented task stays where it was rather than following a stale section.
@@ -853,7 +895,7 @@ class _TaskTile extends ConsumerWidget {
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final muted = Theme.of(context).colorScheme.onSurfaceVariant;
     // The box is drawn in the priority's colour, as in TickTick; a done task's box keeps the theme's colour.
     final flag = _done ? null : priorityColor(Priority.of(task.priority));
@@ -889,13 +931,15 @@ class _TaskTile extends ConsumerWidget {
       ...postponeMenuEntries(task, now: DateTime.now(), zone: zone),
     ];
     final menuItems = <PopupMenuEntry<String>>[const PopupMenuItem(value: 'select', child: Text('Select')), ...actions];
-    // A past due is red until the task is done or dropped.
+    // A past due is red until the task is done or dropped; due today uses the accent colour.
     final overdue = (headline?.overdue ?? false) && task.status == TaskStatus.open.value;
+    final isToday = headline != null && headline.days == 0 && task.status == TaskStatus.open.value;
     final primary = Theme.of(context).colorScheme.primary;
+    final wide = MediaQuery.sizeOf(context).width >= kSidebarBreakpoint;
     final details = TaskRowDetails(
       taskId: task.id,
       date: headline == null ? null : headlineText(context, headline, durationMin: task.durationMin),
-      dateColor: overdue ? Theme.of(context).colorScheme.error : null,
+      dateColor: overdue ? Theme.of(context).colorScheme.error : (isToday ? primary : null),
       checklist: checklist,
       subtasks: subtasks,
       attachmentCount: attachmentCount,
@@ -905,62 +949,95 @@ class _TaskTile extends ConsumerWidget {
       listName: listName,
       tags: tags,
     );
-    final tile = ListTile(
-      contentPadding: EdgeInsetsDirectional.only(start: 16 + 32.0 * depth, end: 16),
-      selected: picked || ref.watch(selectedTaskIdProvider) == task.id || ref.watch(keyboardTaskIdProvider) == task.id,
-      selectedTileColor: primary.withValues(alpha: 0.12),
-      // While a selection is under way the check box gives way to a tick that says whether the row is picked.
-      leading: selecting
-          ? Padding(
-              padding: const EdgeInsets.all(12),
-              child: Icon(
-                picked ? Icons.check_circle : Icons.radio_button_unchecked,
-                key: Key('taskPick-${task.id}'),
-                color: picked ? primary : muted,
-              ),
-            )
-          : Checkbox(
-              key: Key('taskCheck-${task.id}'),
-              value: _done,
-              side: flag == null ? null : BorderSide(color: flag, width: 2),
-              onChanged: (v) => _toggle(context, ref, v ?? false),
-            ),
-      title: Text(
-        task.title.isEmpty ? '(untitled)' : task.title,
-        // A row is two lines at most: the title has both only when there is nothing to say under it.
-        maxLines: details.isEmpty ? 2 : 1,
-        overflow: TextOverflow.ellipsis,
-        style: _done ? TextStyle(decoration: TextDecoration.lineThrough, color: muted) : null,
-      ),
-      subtitle: details.isEmpty ? null : details,
-      onTap: selecting
-          ? () => selection.toggle(task.id)
-          : () => ref.read(mouseHoldProvider).take(task.id) ? selection.add(task.id) : openTask(context, ref, task),
-      // A long press picks a row that cannot be dragged. For one that can, see [shellHoldsPress].
-      onLongPress: selecting || shellHoldsPress ? null : () => selection.add(task.id),
-      trailing: selecting
-          ? null
-          : Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (!showList && (subtasks?.total ?? 0) > 0)
-                  IconButton(
-                    key: Key('fold-${task.id}'),
-                    tooltip: collapsed ? 'Expand subtasks' : 'Collapse subtasks',
-                    visualDensity: VisualDensity.compact,
-                    padding: EdgeInsets.zero,
-                    constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
-                    icon: Icon(collapsed ? Icons.chevron_right : Icons.expand_more, size: 20),
-                    onPressed: () => ref.read(collapsedParentsProvider.notifier).toggle(task.id),
-                  ),
-                PopupMenuButton<String>(
-                  key: Key('taskMenu-${task.id}'),
-                  tooltip: 'Task options',
-                  onSelected: (value) => _onMenu(context, ref, value),
-                  itemBuilder: (_) => menuItems,
+    final tile = AnimatedOpacity(
+      opacity: _done ? 0.6 : 1.0,
+      duration: const Duration(milliseconds: 180),
+      child: ListTile(
+        contentPadding: EdgeInsetsDirectional.only(start: 16 + 32.0 * depth, end: 12),
+        selected: picked || ref.watch(selectedTaskIdProvider) == task.id || ref.watch(keyboardTaskIdProvider) == task.id,
+        selectedTileColor: primary.withValues(alpha: 0.12),
+        hoverColor: Theme.of(context).colorScheme.surfaceContainerLow,
+        // While a selection is under way the check box gives way to a tick that says whether the row is picked.
+        leading: selecting
+            ? Padding(
+                padding: const EdgeInsets.all(12),
+                child: Icon(
+                  picked ? Icons.check_circle : Icons.radio_button_unchecked,
+                  key: Key('taskPick-${task.id}'),
+                  color: picked ? primary : muted,
                 ),
-              ],
-            ),
+              )
+            : Checkbox(
+                key: Key('taskCheck-${task.id}'),
+                value: _done,
+                side: flag == null ? null : BorderSide(color: flag, width: 2),
+                onChanged: (v) => _toggle(context, ref, v ?? false),
+              ),
+        title: Text(
+          task.title.isEmpty ? '(untitled)' : task.title,
+          // A row is two lines at most: the title has both only when there is nothing to say under it.
+          maxLines: details.isEmpty ? 2 : 1,
+          overflow: TextOverflow.ellipsis,
+          style: _done ? TextStyle(decoration: TextDecoration.lineThrough, color: muted) : null,
+        ),
+        subtitle: details.isEmpty ? null : details,
+        onTap: selecting
+            ? () => selection.toggle(task.id)
+            : () => ref.read(mouseHoldProvider).take(task.id) ? selection.add(task.id) : openTask(context, ref, task),
+        // A long press picks a row that cannot be dragged. For one that can, see [shellHoldsPress].
+        onLongPress: selecting || shellHoldsPress ? null : () => selection.add(task.id),
+        trailing: selecting
+            ? null
+            : Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (_hovered && task.status == TaskStatus.open.value && !isToday)
+                    IconButton(
+                      key: Key('hoverToday-${task.id}'),
+                      tooltip: 'Today',
+                      visualDensity: VisualDensity.compact,
+                      padding: EdgeInsets.zero,
+                      constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+                      icon: Icon(Icons.today_outlined, size: 17, color: muted),
+                      onPressed: () => postponeWithUndo(ref, [task], PostponeTarget.today),
+                    ),
+                  if (_hovered && (isPinned(task) || (depth == 0 && task.status == TaskStatus.open.value)))
+                    IconButton(
+                      key: Key('hoverPin-${task.id}'),
+                      tooltip: isPinned(task) ? 'Unpin' : 'Pin',
+                      visualDensity: VisualDensity.compact,
+                      padding: EdgeInsets.zero,
+                      constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+                      icon: Icon(
+                        isPinned(task) ? Icons.push_pin : Icons.push_pin_outlined,
+                        size: 17,
+                        color: isPinned(task) ? primary : muted,
+                      ),
+                      onPressed: () => _onMenu(context, ref, isPinned(task) ? 'unpin' : 'pin'),
+                    ),
+                  if (!showList && (subtasks?.total ?? 0) > 0)
+                    IconButton(
+                      key: Key('fold-${task.id}'),
+                      tooltip: collapsed ? 'Expand subtasks' : 'Collapse subtasks',
+                      visualDensity: VisualDensity.compact,
+                      padding: EdgeInsets.zero,
+                      constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                      icon: Icon(collapsed ? Icons.chevron_right : Icons.expand_more, size: 20),
+                      onPressed: () => ref.read(collapsedParentsProvider.notifier).toggle(task.id),
+                    ),
+                  AnimatedOpacity(
+                    opacity: _hovered || !wide ? 1.0 : 0.0,
+                    duration: const Duration(milliseconds: 120),
+                    child: PopupMenuButton<String>(
+                      key: Key('taskMenu-${task.id}'),
+                      tooltip: 'Task options',
+                      onSelected: (value) => _onMenu(context, ref, value),
+                      itemBuilder: (_) => menuItems,
+                    ),
+                  ),
+                ],
+              ),
+      ),
     );
     final customActions = <CustomSemanticsAction, VoidCallback>{
       if (!selecting && depth == 0 && listId != null && moveUpBeforeId != null)
@@ -972,10 +1049,18 @@ class _TaskTile extends ConsumerWidget {
       if (!selecting && depth == 0)
         const CustomSemanticsAction(label: 'Move to list'): () => moveTaskToList(context, ref, task),
     };
-    Widget row = tile;
-    if (customActions.isNotEmpty) {
-      row = Semantics(customSemanticsActions: customActions, child: row);
-    }
+    Widget row = customActions.isNotEmpty
+        ? Semantics(customSemanticsActions: customActions, child: tile)
+        : tile;
+    row = MouseRegion(
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
+      child: GestureDetector(
+        behavior: HitTestBehavior.translucent,
+        onSecondaryTapDown: selecting ? null : (d) => _showContextMenu(context, d.globalPosition, menuItems),
+        child: row,
+      ),
+    );
     // Swipes are for a finger, on a row that is not being picked for a batch.
     if (selecting || !isTouchPlatform(context)) return row;
     return TaskSwipe(
