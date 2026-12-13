@@ -31,6 +31,7 @@ import '../android/android_bridge.dart';
 import '../common/local_edit.dart';
 import '../common/theme.dart';
 import '../common/undo.dart';
+import '../desktop/command_palette.dart';
 import '../desktop/desktop_menu.dart';
 import '../desktop/desktop_providers.dart';
 import '../desktop/keyboard_shortcuts.dart';
@@ -133,6 +134,12 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
                     NewSectionButton(listId: active.value!.id),
                   ],
                   IconButton(
+                    key: const Key('commandPaletteButton'),
+                    tooltip: 'Command palette (Ctrl+K)',
+                    icon: const Icon(Icons.bolt_outlined),
+                    onPressed: () => showCommandPalette(context),
+                  ),
+                  IconButton(
                     key: const Key('searchButton'),
                     tooltip: 'Search',
                     icon: const Icon(Icons.search),
@@ -166,24 +173,34 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
       ),
     );
     if (!wide) return screen;
+    final sidebarWidth = ref.watch(sidebarWidthProvider);
+    final taskPaneWidth = ref.watch(taskPaneWidthProvider);
     return Row(
       children: [
         if (!collapsed) ...[
           SizedBox(
-            width: kSidebarWidth,
+            width: sidebarWidth,
             child: Material(
               color: Theme.of(context).colorScheme.surfaceContainerLow,
               child: const SafeArea(right: false, child: ListsSidebar()),
             ),
           ),
-          const VerticalDivider(width: 1),
+          _PaneSplitter(
+            key: const Key('sidebarSplitter'),
+            onDelta: (dx) => ref.read(sidebarWidthProvider.notifier).setTemp(ref.read(sidebarWidthProvider) + dx),
+            onEnd: () => ref.read(sidebarWidthProvider.notifier).persist(),
+          ),
         ],
         Expanded(child: screen),
         if (selectedTask != null && !selectedTask.deleted) ...[
-          const VerticalDivider(width: 1),
+          _PaneSplitter(
+            key: const Key('taskPaneSplitter'),
+            onDelta: (dx) => ref.read(taskPaneWidthProvider.notifier).setTemp(ref.read(taskPaneWidthProvider) - dx),
+            onEnd: () => ref.read(taskPaneWidthProvider.notifier).persist(),
+          ),
           SizedBox(
             key: const Key('taskPane'),
-            width: kTaskPaneWidth,
+            width: taskPaneWidth,
             child: TaskDetailScreen(key: ValueKey(selectedTask.id), task: selectedTask, embedded: true),
           ),
         ],
@@ -195,6 +212,40 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
     if (list == null) return 'Inbox';
     if (list.name.isNotEmpty) return list.name;
     return list.isInbox ? 'Inbox' : '(untitled)';
+  }
+}
+
+class _PaneSplitter extends StatelessWidget {
+  const _PaneSplitter({
+    super.key,
+    required this.onDelta,
+    required this.onEnd,
+  });
+
+  final ValueChanged<double> onDelta;
+  final VoidCallback onEnd;
+
+  @override
+  Widget build(BuildContext context) {
+    return MouseRegion(
+      cursor: SystemMouseCursors.resizeColumn,
+      child: GestureDetector(
+        behavior: HitTestBehavior.translucent,
+        onHorizontalDragUpdate: (d) => onDelta(d.delta.dx),
+        onHorizontalDragEnd: (_) => onEnd(),
+        child: SizedBox(
+          width: 6,
+          height: double.infinity,
+          child: Center(
+            child: VerticalDivider(
+              width: 1,
+              thickness: 1,
+              color: Theme.of(context).colorScheme.outlineVariant,
+            ),
+          ),
+        ),
+      ),
+    );
   }
 }
 

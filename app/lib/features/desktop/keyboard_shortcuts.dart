@@ -8,6 +8,7 @@ import '../search/search_screen.dart';
 import '../tasks/selection_bar.dart';
 import '../tasks/task_pane_providers.dart';
 import '../tasks/task_selection.dart';
+import 'command_palette.dart';
 import 'desktop_providers.dart';
 
 /// Entries shown in the Ctrl+/ shortcuts help dialog.
@@ -15,6 +16,7 @@ const kKeyboardShortcuts = <({String keys, String action})>[
   (keys: '↑ / ↓', action: 'Navigate through tasks'),
   (keys: 'Enter', action: 'Open focused task'),
   (keys: 'Ctrl+N', action: 'New task'),
+  (keys: 'Ctrl+K', action: 'Command palette'),
   (keys: 'Ctrl+F', action: 'Search'),
   (keys: 'Ctrl+D', action: 'Complete focused / selected task(s)'),
   (keys: 'Ctrl+1', action: 'Set date to Today'),
@@ -110,6 +112,10 @@ bool handleInboxKeyEvent(BuildContext context, WidgetRef ref, KeyEvent event) {
   if (ctrl) {
     if (key == LogicalKeyboardKey.slash || event.character == '/') {
       showKeyboardShortcutsDialog(context);
+      return true;
+    }
+    if (key == LogicalKeyboardKey.keyK) {
+      showCommandPalette(context);
       return true;
     }
     if (key == LogicalKeyboardKey.keyF) {
