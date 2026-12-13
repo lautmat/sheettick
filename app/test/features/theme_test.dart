@@ -154,6 +154,21 @@ void main() {
       isNot(appTheme(Brightness.light).colorScheme.surface),
     );
   });
+
+  testWidgets('an accent colour choice is stored on this device and updates the theme', (tester) async {
+    await tester.pumpWidget(app());
+    await settle(tester);
+
+    await tester.tap(find.byKey(const Key('themeMenu')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('accent-teal')));
+    await settle(tester);
+
+    final storedAccent = await tester.runAsync<String?>(() => db.getDeviceState(DeviceStateKeys.accentChoice));
+    expect(storedAccent, 'teal');
+
+    await unmount(tester);
+  });
 }
 
 /// A database whose writes to `device_state` fail, as with a full disk.

@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'core/providers.dart';
 import 'core/sync/sync_controller.dart';
+import 'core/theme/theme_choice.dart';
 import 'features/android/android_bridge.dart';
 import 'features/common/theme.dart';
 import 'features/common/undo.dart';
@@ -55,11 +56,12 @@ class _SheetTickAppState extends ConsumerState<SheetTickApp> with WidgetsBinding
     ref.watch(shareBindingProvider);
     // Android home-screen widgets, Quick Settings tile, and deep-link actions.
     ref.watch(androidBindingProvider);
+    final accent = ref.watch(accentChoiceProvider).value ?? AccentChoice.blue;
     return MaterialApp(
       navigatorKey: ref.watch(navigatorKeyProvider),
       title: 'SheetTick',
-      theme: appTheme(Brightness.light),
-      darkTheme: appTheme(Brightness.dark),
+      theme: appTheme(Brightness.light, accent: accent),
+      darkTheme: appTheme(Brightness.dark, accent: accent),
       themeMode: themeModeOf(ref.watch(themeChoiceProvider).value),
       builder: (context, child) => UndoHost(child: child ?? const SizedBox.shrink()),
       home: const InboxScreen(),

@@ -96,7 +96,16 @@ class TaskRowDetails extends StatelessWidget {
       if (repeats) [mark(Icons.repeat, 'Repeats')],
       if (note) [mark(Icons.notes, 'Has a note')],
       if (listName != null) [TextSpan(text: listName)],
-      if (tags.isNotEmpty) [TextSpan(text: tags.map((t) => '#$t').join('  '))],
+      if (tags.isNotEmpty)
+        [
+          TextSpan(
+            text: tags.map((t) => '#$t').join('  '),
+            style: TextStyle(
+              color: Theme.of(context).colorScheme.primary,
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+        ],
     ];
     if (date case final text?) {
       // A widget of its own for its colour, inside the paragraph so that a date wider than the row (large text on a

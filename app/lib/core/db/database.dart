@@ -29,6 +29,9 @@ abstract final class DeviceStateKeys {
   /// Recent sanitized release crash reports on this device (see `core/telemetry/crash_reporter.dart`). Not synced.
   static const crashLog = 'crash_log';
 
+  /// Accent colour choice on this device (`blue`, `indigo`, etc.). Not synced.
+  static const accentChoice = 'accent_choice';
+
   /// When the Android background sync last ran and how it went: `<UTC time>|<outcome name>` (see
   /// `core/sync/background_sync.dart`). Not synced. The app shows it so a silent job can be checked.
   static const lastBackgroundSync = 'last_background_sync';
