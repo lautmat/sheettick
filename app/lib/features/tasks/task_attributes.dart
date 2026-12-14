@@ -98,13 +98,11 @@ class _TaskAttributesState extends ConsumerState<TaskAttributes> {
     final tagColours = <String, Color>{
       for (final t in knownTags) t.name.toLowerCase(): ?parseHexColour(t.color),
     };
-    return Padding(
-      padding: const EdgeInsets.only(top: 8),
-      child: Wrap(
-        spacing: 8,
-        runSpacing: 4,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        children: [
+    return Wrap(
+      spacing: 8,
+      runSpacing: 6,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
           TaskDatesChip(task: widget.task),
           TaskRepeatChip(task: widget.task),
           TaskRemindersChip(task: widget.task),
@@ -198,7 +196,6 @@ class _TaskAttributesState extends ConsumerState<TaskAttributes> {
             ),
           ),
         ],
-      ),
     );
   }
 }
