@@ -104,16 +104,23 @@ class _SubtasksSectionState extends ConsumerState<SubtasksSection> {
           Text('Subtasks', style: Theme.of(context).textTheme.titleSmall),
           for (final s in subtasks) _SubtaskTile(task: s, zone: zone, embedded: widget.embedded, muted: muted),
         ],
-        TextField(
-          key: const Key('addSubtaskField'),
-          controller: _controller,
-          textInputAction: TextInputAction.done,
-          decoration: const InputDecoration(
-            hintText: 'Add a subtask',
-            prefixIcon: Icon(Icons.subdirectory_arrow_right),
-            border: InputBorder.none,
+        Padding(
+          padding: const EdgeInsets.only(top: 4),
+          child: TextField(
+            key: const Key('addSubtaskField'),
+            controller: _controller,
+            textInputAction: TextInputAction.done,
+            decoration: InputDecoration(
+              hintText: 'Add a subtask',
+              prefixIcon: const Icon(Icons.subdirectory_arrow_right, size: 18),
+              isDense: true,
+              filled: true,
+              fillColor: Theme.of(context).colorScheme.surfaceContainerLow,
+              contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+              border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide.none),
+            ),
+            onSubmitted: (_) => _submit(),
           ),
-          onSubmitted: (_) => _submit(),
         ),
       ],
     );

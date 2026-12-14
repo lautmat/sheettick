@@ -48,24 +48,36 @@ ThemeData appTheme(Brightness brightness, {AccentChoice accent = AccentChoice.bl
       ? seeded.copyWith(
           surface: const Color(0xFF16181D),
           surfaceContainerLowest: const Color(0xFF121418),
-          surfaceContainerLow: const Color(0xFF1D2026),
+          surfaceContainerLow: const Color(0xFF1C1F26),
           surfaceContainer: const Color(0xFF232730),
           surfaceContainerHigh: const Color(0xFF2B303B),
-          outlineVariant: const Color(0xFF2E333E),
+          outlineVariant: const Color(0xFF2D323E),
         )
       : seeded.copyWith(
           surface: const Color(0xFFFFFFFF),
           surfaceContainerLowest: const Color(0xFFFFFFFF),
-          surfaceContainerLow: const Color(0xFFF6F7F9),
-          surfaceContainer: const Color(0xFFF0F2F5),
-          surfaceContainerHigh: const Color(0xFFE7EAF0),
-          outlineVariant: const Color(0xFFE3E6EC),
+          surfaceContainerLow: const Color(0xFFF7F8FA),
+          surfaceContainer: const Color(0xFFF2F4F7),
+          surfaceContainerHigh: const Color(0xFFEAECEF),
+          outlineVariant: const Color(0xFFE5E7EB),
         );
+
+  final baseText = (isDark ? ThemeData.dark() : ThemeData.light()).textTheme;
+  final textTheme = baseText.copyWith(
+    titleLarge: baseText.titleLarge?.copyWith(fontSize: 20, fontWeight: FontWeight.w600, letterSpacing: -0.3),
+    titleMedium: baseText.titleMedium?.copyWith(fontSize: 16, fontWeight: FontWeight.w600, letterSpacing: -0.15),
+    titleSmall: baseText.titleSmall?.copyWith(fontSize: 13, fontWeight: FontWeight.w600),
+    bodyLarge: baseText.bodyLarge?.copyWith(fontSize: 14.5),
+    bodyMedium: baseText.bodyMedium?.copyWith(fontSize: 14),
+    bodySmall: baseText.bodySmall?.copyWith(fontSize: 12.5),
+    labelMedium: baseText.labelMedium?.copyWith(fontSize: 12, fontWeight: FontWeight.w500),
+  );
 
   return ThemeData(
     colorScheme: scheme,
     useMaterial3: true,
     scaffoldBackgroundColor: scheme.surface,
+    textTheme: textTheme,
     appBarTheme: AppBarTheme(
       backgroundColor: scheme.surface,
       foregroundColor: scheme.onSurface,
@@ -74,13 +86,41 @@ ThemeData appTheme(Brightness brightness, {AccentChoice accent = AccentChoice.bl
     ),
     dividerTheme: DividerThemeData(color: scheme.outlineVariant, thickness: 1, space: 1),
     checkboxTheme: CheckboxThemeData(
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(5)),
+      shape: const CircleBorder(),
+      side: BorderSide(width: 1.75, color: scheme.outline),
       visualDensity: VisualDensity.compact,
     ),
+    chipTheme: ChipThemeData(
+      backgroundColor: scheme.surfaceContainerLow,
+      selectedColor: scheme.primaryContainer.withValues(alpha: 0.55),
+      side: BorderSide(color: scheme.outlineVariant),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+      labelStyle: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w500, color: scheme.onSurface),
+    ),
+    cardTheme: CardThemeData(
+      color: scheme.surfaceContainerLow,
+      elevation: 0,
+      surfaceTintColor: Colors.transparent,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+        side: BorderSide(color: scheme.outlineVariant),
+      ),
+    ),
+    navigationBarTheme: NavigationBarThemeData(
+      backgroundColor: scheme.surface,
+      indicatorColor: scheme.primary.withValues(alpha: 0.14),
+      surfaceTintColor: Colors.transparent,
+    ),
+    floatingActionButtonTheme: const FloatingActionButtonThemeData(
+      shape: CircleBorder(),
+      elevation: 2,
+    ),
     popupMenuTheme: PopupMenuThemeData(
+      surfaceTintColor: Colors.transparent,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
     ),
     dialogTheme: DialogThemeData(
+      surfaceTintColor: Colors.transparent,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
     ),
   );

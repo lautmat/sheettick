@@ -183,12 +183,24 @@ class _AddItemFieldState extends ConsumerState<_AddItemField> {
 
   @override
   Widget build(BuildContext context) {
-    return TextField(
-      key: const Key('addChecklistItemField'),
-      controller: _controller,
-      textInputAction: TextInputAction.done,
-      decoration: const InputDecoration(hintText: 'Add an item', prefixIcon: Icon(Icons.add), border: InputBorder.none),
-      onSubmitted: (_) => _submit(),
+    final scheme = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.only(top: 4),
+      child: TextField(
+        key: const Key('addChecklistItemField'),
+        controller: _controller,
+        textInputAction: TextInputAction.done,
+        decoration: InputDecoration(
+          hintText: 'Add an item',
+          prefixIcon: const Icon(Icons.add, size: 18),
+          isDense: true,
+          filled: true,
+          fillColor: scheme.surfaceContainerLow,
+          contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+          border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide.none),
+        ),
+        onSubmitted: (_) => _submit(),
+      ),
     );
   }
 }

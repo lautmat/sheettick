@@ -174,75 +174,142 @@ class _TaskDetailScreenState extends ConsumerState<TaskDetailScreen> {
     final done = task.status == TaskStatus.completed.value;
     final wontDo = task.status == TaskStatus.wontDo.value;
 
+    final scheme = theme.colorScheme;
+    final menuButton = PopupMenuButton<String>(
+      key: const Key('taskMenu'),
+      tooltip: 'Task options',
+      onSelected: (value) => switch (value) {
+        'wontDo' => _setStatus(TaskStatus.wontDo),
+        'reopen' => _setStatus(TaskStatus.open),
+        'skip' => _skip(),
+        _ when postponeTargetOf(value) != null => _postpone(postponeTargetOf(value)!),
+        _ => _delete(),
+      },
+      itemBuilder: (_) => [
+        if (canSkipOccurrence(task)) const PopupMenuItem(value: 'skip', child: Text('Skip this occurrence')),
+        if (wontDo)
+          const PopupMenuItem(value: 'reopen', child: Text('Reopen'))
+        else
+          const PopupMenuItem(value: 'wontDo', child: Text("Won't do")),
+        const PopupMenuItem(value: 'delete', child: Text('Delete')),
+        ...postponeMenuEntries(task, now: DateTime.now(), zone: ref.watch(deviceZoneProvider).value),
+      ],
+    );
+    final completeButton = IconButton(
+      key: const Key('taskCompleteToggle'),
+      tooltip: done ? 'Reopen' : 'Complete',
+      icon: Icon(
+        done ? Icons.check_circle : Icons.check_circle_outline,
+        color: done ? scheme.primary : null,
+      ),
+      onPressed: () => _setStatus(done ? TaskStatus.open : TaskStatus.completed),
+    );
+    final bodyList = ListView(
+      padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
+      children: [
+        TextField(
+          key: const Key('taskTitleField'),
+          controller: _title,
+          maxLines: null,
+          style: theme.textTheme.titleLarge,
+          textInputAction: TextInputAction.done,
+          decoration: const InputDecoration(hintText: 'Title', border: InputBorder.none, isDense: true),
+        ),
+        if (done || wontDo)
+          Padding(
+            padding: const EdgeInsets.only(top: 4, bottom: 4),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                decoration: BoxDecoration(
+                  color: scheme.surfaceContainer,
+                  borderRadius: BorderRadius.circular(6),
+                ),
+                child: Text(
+                  done ? 'Completed' : "Won't do",
+                  style: theme.textTheme.labelMedium?.copyWith(color: muted),
+                ),
+              ),
+            ),
+          ),
+        const SizedBox(height: 8),
+        Container(
+          padding: const EdgeInsets.all(10),
+          decoration: BoxDecoration(
+            color: scheme.surfaceContainerLow,
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(color: scheme.outlineVariant),
+          ),
+          child: TaskAttributes(task: task),
+        ),
+        const SizedBox(height: 12),
+        ChecklistSection(task: task),
+        const SizedBox(height: 6),
+        SubtasksSection(task: task, embedded: widget.embedded),
+        const SizedBox(height: 6),
+        AttachmentsSection(task: task),
+        RepeatHistorySection(task: task),
+        const SizedBox(height: 14),
+        Text('Notes', style: theme.textTheme.labelMedium?.copyWith(color: muted)),
+        const SizedBox(height: 6),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+          decoration: BoxDecoration(
+            color: scheme.surfaceContainerLow,
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(color: scheme.outlineVariant),
+          ),
+          child: TaskNotesField(controller: _notes),
+        ),
+      ],
+    );
+
     return PopScope(
       canPop: widget.embedded,
       onPopInvokedWithResult: (didPop, _) async {
         if (!didPop) await _close();
       },
       child: Scaffold(
-        appBar: AppBar(
-          automaticallyImplyLeading: !widget.embedded,
-          actions: [
-            if (widget.embedded)
-              IconButton(
-                key: const Key('taskPaneClose'),
-                tooltip: 'Close',
-                icon: const Icon(Icons.close),
-                onPressed: _close,
+        appBar: widget.embedded
+            ? null
+            : AppBar(
+                automaticallyImplyLeading: true,
+                bottom: const PreferredSize(preferredSize: Size.fromHeight(1), child: Divider(height: 1)),
+                actions: [completeButton, menuButton],
               ),
-            IconButton(
-              key: const Key('taskCompleteToggle'),
-              tooltip: done ? 'Reopen' : 'Complete',
-              icon: Icon(done ? Icons.check_circle : Icons.check_circle_outline),
-              onPressed: () => _setStatus(done ? TaskStatus.open : TaskStatus.completed),
-            ),
-            PopupMenuButton<String>(
-              key: const Key('taskMenu'),
-              tooltip: 'Task options',
-              onSelected: (value) => switch (value) {
-                'wontDo' => _setStatus(TaskStatus.wontDo),
-                'reopen' => _setStatus(TaskStatus.open),
-                'skip' => _skip(),
-                _ when postponeTargetOf(value) != null => _postpone(postponeTargetOf(value)!),
-                _ => _delete(),
-              },
-              itemBuilder: (_) => [
-                if (canSkipOccurrence(task)) const PopupMenuItem(value: 'skip', child: Text('Skip this occurrence')),
-                if (wontDo)
-                  const PopupMenuItem(value: 'reopen', child: Text('Reopen'))
-                else
-                  const PopupMenuItem(value: 'wontDo', child: Text("Won't do")),
-                const PopupMenuItem(value: 'delete', child: Text('Delete')),
-                ...postponeMenuEntries(task, now: DateTime.now(), zone: ref.watch(deviceZoneProvider).value),
-              ],
-            ),
-          ],
-        ),
-        body: ListView(
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
-          children: [
-            TextField(
-              key: const Key('taskTitleField'),
-              controller: _title,
-              maxLines: null,
-              style: theme.textTheme.titleLarge,
-              textInputAction: TextInputAction.done,
-              decoration: const InputDecoration(hintText: 'Title', border: InputBorder.none),
-            ),
-            if (done || wontDo)
-              Padding(
-                padding: const EdgeInsets.only(left: 12, top: 4),
-                child: Text(done ? 'Completed' : "Won't do", style: TextStyle(color: muted)),
-              ),
-            TaskAttributes(task: task),
-            ChecklistSection(task: task),
-            SubtasksSection(task: task, embedded: widget.embedded),
-            AttachmentsSection(task: task),
-            RepeatHistorySection(task: task),
-            const Divider(height: 32),
-            TaskNotesField(controller: _notes),
-          ],
-        ),
+        body: widget.embedded
+            ? Column(
+                children: [
+                  SizedBox(
+                    height: 48,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                      child: Row(
+                        children: [
+                          completeButton,
+                          if (done || wontDo)
+                            Text(
+                              done ? 'Completed' : "Won't do",
+                              style: theme.textTheme.labelMedium?.copyWith(color: muted),
+                            ),
+                          const Spacer(),
+                          menuButton,
+                          IconButton(
+                            key: const Key('taskPaneClose'),
+                            tooltip: 'Close',
+                            icon: const Icon(Icons.close, size: 20),
+                            onPressed: _close,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const Divider(height: 1),
+                  Expanded(child: bodyList),
+                ],
+              )
+            : bodyList,
       ),
     );
   }

@@ -56,11 +56,11 @@ void main() {
   test('appTheme uses crisp neutral surfaces and respects AccentChoice', () {
     final light = appTheme(Brightness.light, accent: AccentChoice.emerald);
     expect(light.scaffoldBackgroundColor, const Color(0xFFFFFFFF));
-    expect(light.colorScheme.surfaceContainerLow, const Color(0xFFF6F7F9));
+    expect(light.colorScheme.surfaceContainerLow, const Color(0xFFF7F8FA));
 
     final dark = appTheme(Brightness.dark, accent: AccentChoice.rose);
     expect(dark.scaffoldBackgroundColor, const Color(0xFF16181D));
-    expect(dark.colorScheme.surfaceContainerLow, const Color(0xFF1D2026));
+    expect(dark.colorScheme.surfaceContainerLow, const Color(0xFF1C1F26));
   });
 
   testWidgets('hovering a task row reveals Today and Pin quick actions and right-click opens context menu', (
@@ -111,6 +111,53 @@ void main() {
     await settle(tester);
     final unpinned = (await tester.runAsync(() => (db.select(db.tasks)..where((t) => t.id.equals('t-hover'))).getSingle()))!;
     expect(unpinned.pinnedAt, isNull);
+
+    await unmount(tester);
+  });
+
+  testWidgets('circular checkboxes, embedded detail toolbar, and inline calendar due dialog', (tester) async {
+    tester.view.physicalSize = const Size(1280, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    await tester.runAsync(() async {
+      final w = writer();
+      await w.insert('lists', {'id': 'inbox', 'name': 'Inbox', 'is_inbox': true});
+      await w.insert('tasks', {
+        'id': 't-detail',
+        'list_id': 'inbox',
+        'title': 'Polish detail',
+        'sort_order': 1000,
+      });
+    });
+
+    await tester.pumpWidget(app());
+    await settle(tester);
+
+    final theme = Theme.of(tester.element(find.byKey(const Key('taskCheck-t-detail'))));
+    expect(theme.checkboxTheme.shape, isA<CircleBorder>());
+
+    await tester.tap(find.text('Polish detail'));
+    await settle(tester);
+
+    expect(find.byKey(const Key('taskPane')), findsOneWidget);
+    expect(find.byKey(const Key('taskCompleteToggle')), findsOneWidget);
+    expect(find.byKey(const Key('taskPaneClose')), findsOneWidget);
+    expect(find.text('Notes'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('taskDates')));
+    await settle(tester);
+
+    expect(find.byKey(const Key('inlineDueCalendar')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('dueTomorrow')));
+    await settle(tester);
+    await tester.tap(find.byKey(const Key('datesDone')));
+    await settle(tester);
+
+    final updated = (await tester.runAsync(
+      () => (db.select(db.tasks)..where((t) => t.id.equals('t-detail'))).getSingle(),
+    ))!;
+    expect(updated.dueAt, isNotNull);
 
     await unmount(tester);
   });

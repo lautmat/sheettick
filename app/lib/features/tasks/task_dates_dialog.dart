@@ -141,6 +141,7 @@ class _TaskDatesDialogState extends State<_TaskDatesDialog> {
 
   late TaskDates _dates = _baseline;
   late int? _durationMin = _baselineDurationMin;
+  bool _pickingDate = false;
 
   /// Today's wall-clock reading on the device.
   DateTime get _today => TaskDates(zone: widget.deviceZone).wallOf(DateTime.now());
@@ -175,15 +176,19 @@ class _TaskDatesDialogState extends State<_TaskDatesDialog> {
   }
 
   Future<void> _pickDate() async {
-    final picked = await showDatePicker(
-      context: context,
-      initialDate: _pickerDate(_dates.due ?? _today),
-      firstDate: _firstDate,
-      lastDate: _lastDate,
-      helpText: 'Due date',
-    );
-    if (picked == null || !mounted) return;
-    _setDay(picked);
+    setState(() => _pickingDate = true);
+    try {
+      final picked = await showDatePicker(
+        context: context,
+        initialDate: _pickerDate(_dates.due ?? _today),
+        firstDate: _firstDate,
+        lastDate: _lastDate,
+        helpText: 'Due date',
+      );
+      if (picked != null && mounted) _setDay(picked);
+    } finally {
+      if (mounted) setState(() => _pickingDate = false);
+    }
   }
 
   Future<void> _pickTime() async {
@@ -258,48 +263,59 @@ class _TaskDatesDialogState extends State<_TaskDatesDialog> {
   @override
   Widget build(BuildContext context) {
     final l10n = MaterialLocalizations.of(context);
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
     final due = _dates.due;
     final timed = due != null && !_dates.allDay;
-    return AlertDialog(
-      title: const Text('Due date'),
-      content: SingleChildScrollView(
+    final wide = MediaQuery.sizeOf(context).width >= 680;
+    final calendarDay = _pickerDate(due ?? _today);
+    final calendarKey = ValueKey('inlineCal-${calendarDay.year}-${calendarDay.month}-${calendarDay.day}');
+    final quickChips = Wrap(
+      spacing: 6,
+      runSpacing: 4,
+      children: [
+        ChoiceChip(
+          key: const Key('dueToday'),
+          visualDensity: VisualDensity.compact,
+          materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          avatar: const Icon(Icons.wb_sunny_outlined, size: 15),
+          label: const Text('Today'),
+          selected: _isOn(_today),
+          onSelected: (_) => _setDay(_today),
+        ),
+        ChoiceChip(
+          key: const Key('dueTomorrow'),
+          visualDensity: VisualDensity.compact,
+          materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          avatar: const Icon(Icons.wb_twilight_outlined, size: 15),
+          label: const Text('Tomorrow'),
+          selected: _isOn(_tomorrow),
+          onSelected: (_) => _setDay(_tomorrow),
+        ),
+        ChoiceChip(
+          key: const Key('dueNextMonday'),
+          visualDensity: VisualDensity.compact,
+          materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          avatar: const Icon(Icons.next_week_outlined, size: 15),
+          label: const Text('Next Monday'),
+          selected: _isOn(nextMonday(_today)),
+          onSelected: (_) => _setDay(nextMonday(_today)),
+        ),
+      ],
+    );
+    final settingsCard = Material(
+      color: scheme.surfaceContainerLow,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(10),
+        side: BorderSide(color: scheme.outlineVariant),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Wrap(
-              spacing: 8,
-              children: [
-                ChoiceChip(
-                  key: const Key('dueToday'),
-                  label: const Text('Today'),
-                  selected: _isOn(_today),
-                  onSelected: (_) => _setDay(_today),
-                ),
-                ChoiceChip(
-                  key: const Key('dueTomorrow'),
-                  label: const Text('Tomorrow'),
-                  selected: _isOn(_tomorrow),
-                  onSelected: (_) => _setDay(_tomorrow),
-                ),
-                ChoiceChip(
-                  key: const Key('dueNextMonday'),
-                  label: const Text('Next Monday'),
-                  selected: _isOn(nextMonday(_today)),
-                  onSelected: (_) => _setDay(nextMonday(_today)),
-                ),
-              ],
-            ),
-            SwitchListTile(
-              key: const Key('allDaySwitch'),
-              contentPadding: EdgeInsets.zero,
-              title: const Text('All day'),
-              value: _dates.allDay,
-              onChanged: (on) => setState(() {
-                _dates = _dates.withAllDay(on, defaultHour: _defaultHour);
-                if (on) _durationMin = null;
-              }),
-            ),
             _DueRow(
               wall: due,
               timed: !_dates.allDay,
@@ -309,15 +325,32 @@ class _TaskDatesDialogState extends State<_TaskDatesDialog> {
               onPickTime: _pickTime,
               onClear: _clearDue,
             ),
+              SwitchListTile(
+              key: const Key('allDaySwitch'),
+              dense: true,
+              visualDensity: VisualDensity.compact,
+              contentPadding: EdgeInsets.zero,
+              title: const Text('All day'),
+              value: _dates.allDay,
+              onChanged: (on) => setState(() {
+                _dates = _dates.withAllDay(on, defaultHour: _defaultHour);
+                if (on) _durationMin = null;
+              }),
+            ),
             if (timed) ...[
+              const Divider(height: 6),
               Row(
                 children: [
-                  const SizedBox(width: 52, child: Text('End')),
+                  const SizedBox(width: 44, child: Text('End')),
                   Expanded(
                     child: Align(
                       alignment: Alignment.centerLeft,
                       child: TextButton(
                         key: const Key('endTimeButton'),
+                        style: TextButton.styleFrom(
+                          visualDensity: VisualDensity.compact,
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        ),
                         onPressed: _pickEndTime,
                         child: Text(_endTimeLabel(context, due)),
                       ),
@@ -327,6 +360,7 @@ class _TaskDatesDialogState extends State<_TaskDatesDialog> {
                     IconButton(
                       key: const Key('durationClear'),
                       tooltip: 'Clear duration',
+                      visualDensity: VisualDensity.compact,
                       icon: const Icon(Icons.close, size: 18),
                       onPressed: () => setState(() => _durationMin = null),
                     ),
@@ -334,12 +368,14 @@ class _TaskDatesDialogState extends State<_TaskDatesDialog> {
               ),
               const SizedBox(height: 4),
               Wrap(
-                spacing: 6,
+                spacing: 4,
                 runSpacing: 4,
                 children: [
                   for (final m in _durationPresets)
                     ChoiceChip(
                       key: Key('duration-$m'),
+                      visualDensity: VisualDensity.compact,
+                      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
                       label: Text(formatDurationMin(m)),
                       selected: _durationMin == m,
                       onSelected: (_) => setState(() => _durationMin = _durationMin == m ? null : m),
@@ -347,21 +383,27 @@ class _TaskDatesDialogState extends State<_TaskDatesDialog> {
                   if (_durationMin != null && !_durationPresets.contains(_durationMin))
                     ChoiceChip(
                       key: const Key('durationCustomSelected'),
+                      visualDensity: VisualDensity.compact,
+                      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
                       label: Text(formatDurationMin(_durationMin!)),
                       selected: true,
                       onSelected: (_) => setState(() => _durationMin = null),
                     ),
                 ],
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: 2),
               Row(
                 children: [
-                  const SizedBox(width: 52, child: Text('Zone')),
+                  const SizedBox(width: 44, child: Text('Zone')),
                   Expanded(
                     child: Align(
                       alignment: Alignment.centerLeft,
                       child: TextButton(
                         key: const Key('timeZoneButton'),
+                        style: TextButton.styleFrom(
+                          visualDensity: VisualDensity.compact,
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        ),
                         onPressed: _pickZone,
                         child: Text(_zoneLabel(), overflow: TextOverflow.ellipsis),
                       ),
@@ -373,19 +415,109 @@ class _TaskDatesDialogState extends State<_TaskDatesDialog> {
           ],
         ),
       ),
-      actions: [
-        TextButton(
-          key: const Key('datesClear'),
-          onPressed: () => Navigator.pop(context, const TaskDateEdit(dates: TaskDates())),
-          child: const Text('Clear'),
+    );
+    final calendarBox = Container(
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: scheme.outlineVariant),
+      ),
+      child: SizedBox(
+        height: 272,
+        child: _pickingDate
+            ? const SizedBox.shrink()
+            : KeyedSubtree(
+                key: calendarKey,
+                child: CalendarDatePicker(
+                  key: const Key('inlineDueCalendar'),
+                  initialDate: calendarDay,
+                  currentDate: _pickerDate(_today),
+                  firstDate: _firstDate,
+                  lastDate: _lastDate,
+                  onDateChanged: _setDay,
+                ),
+              ),
+      ),
+    );
+    return Dialog(
+      insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 20),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxWidth: wide ? 680 : 380, maxHeight: 680),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(18, 16, 18, 12),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Text('Due date', style: theme.textTheme.titleMedium),
+                  const Spacer(),
+                  IconButton(
+                    tooltip: 'Close',
+                    visualDensity: VisualDensity.compact,
+                    icon: const Icon(Icons.close, size: 18),
+                    onPressed: () => Navigator.pop(context),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Flexible(
+                child: SingleChildScrollView(
+                  child: wide
+                      ? Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            SizedBox(width: 300, child: calendarBox),
+                            const SizedBox(width: 14),
+                            Expanded(
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  quickChips,
+                                  const SizedBox(height: 10),
+                                  settingsCard,
+                                ],
+                              ),
+                            ),
+                          ],
+                        )
+                      : Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            quickChips,
+                            const SizedBox(height: 8),
+                            settingsCard,
+                            const SizedBox(height: 8),
+                            calendarBox,
+                          ],
+                        ),
+                ),
+              ),
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  TextButton(
+                    key: const Key('datesClear'),
+                    onPressed: () => Navigator.pop(context, const TaskDateEdit(dates: TaskDates())),
+                    child: const Text('Clear'),
+                  ),
+                  const Spacer(),
+                  TextButton(
+                    key: const Key('datesCancel'),
+                    onPressed: () => Navigator.pop(context),
+                    child: const Text('Cancel'),
+                  ),
+                  const SizedBox(width: 8),
+                  FilledButton(key: const Key('datesDone'), onPressed: _done, child: const Text('Done')),
+                ],
+              ),
+            ],
+          ),
         ),
-        TextButton(
-          key: const Key('datesCancel'),
-          onPressed: () => Navigator.pop(context),
-          child: const Text('Cancel'),
-        ),
-        FilledButton(key: const Key('datesDone'), onPressed: _done, child: const Text('Done')),
-      ],
+      ),
     );
   }
 }
