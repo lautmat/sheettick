@@ -107,7 +107,15 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
     ref.listen(selectedTasksProvider, (_, picked) {
       if (picked.isEmpty) ref.read(taskSelectionProvider.notifier).clear();
     });
-    final screen = PopScope(
+    final showSidebarFooter = wide && !collapsed;
+    final screen = Shortcuts(
+      shortcuts: const <ShortcutActivator, Intent>{
+        SingleActivator(LogicalKeyboardKey.arrowDown): DoNothingIntent(),
+        SingleActivator(LogicalKeyboardKey.arrowUp): DoNothingIntent(),
+        SingleActivator(LogicalKeyboardKey.enter): DoNothingIntent(),
+        SingleActivator(LogicalKeyboardKey.numpadEnter): DoNothingIntent(),
+      },
+      child: PopScope(
       // Back ends a selection before it leaves the app.
       canPop: !selecting,
       onPopInvokedWithResult: (didPop, _) {
@@ -128,6 +136,7 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
                 title: Text(
                   smart?.label ?? (activeTag != null ? '#${activeTag.name}' : _titleOf(active.value)),
                 ),
+                bottom: const PreferredSize(preferredSize: Size.fromHeight(1), child: Divider(height: 1)),
                 actions: [
                   if (smart == null && activeTag == null && active.value != null) ...[
                     SortGroupButton(list: active.value!),
@@ -146,10 +155,12 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
                     onPressed: () =>
                         Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const SearchScreen())),
                   ),
-                  const _SyncButton(),
-                  const DesktopMenu(),
-                  const ThemeMenu(),
-                  const _AccountMenu(),
+                  if (!showSidebarFooter) ...const [
+                    _SyncButton(),
+                    DesktopMenu(),
+                    ThemeMenu(),
+                    _AccountMenu(),
+                  ],
                 ],
               ),
         drawer: wide ? null : const Drawer(child: SafeArea(child: ListsSidebar())),
@@ -253,6 +264,7 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
               )
             : null,
       ),
+    ),
     );
     if (!wide) return screen;
     final sidebarWidth = ref.watch(sidebarWidthProvider);
@@ -264,7 +276,23 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
             width: sidebarWidth,
             child: Material(
               color: Theme.of(context).colorScheme.surfaceContainerLow,
-              child: const SafeArea(right: false, child: ListsSidebar()),
+              child: const SafeArea(
+                right: false,
+                child: ListsSidebar(
+                  footer: Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                    child: Row(
+                      children: [
+                        _AccountMenu(),
+                        Spacer(),
+                        _SyncButton(),
+                        DesktopMenu(),
+                        ThemeMenu(),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
             ),
           ),
           _PaneSplitter(
@@ -508,6 +536,7 @@ class _InboxBody extends ConsumerWidget {
     final collapsedParents = ref.watch(collapsedParentsProvider).value ?? const <String>{};
     return Column(
       children: [
+        if (!selecting) _AddBar(listId: list.id),
         Expanded(
           child: RefreshIndicator(
             onRefresh: () => ref.read(syncControllerProvider.notifier).sync(),
@@ -548,8 +577,6 @@ class _InboxBody extends ConsumerWidget {
             ),
           ),
         ),
-        // A batch edit has its own bar at the bottom, and the keyboard has no business there.
-        if (!selecting) _AddBar(listId: list.id),
       ],
     );
   }
@@ -625,6 +652,7 @@ class _SmartBody extends ConsumerWidget {
     final canAdd = smart.index <= SmartList.noDate.index && inbox != null;
     return Column(
       children: [
+        if (canAdd && !selecting) _AddBar(listId: inbox.id, smart: smart),
         Expanded(
           child: RefreshIndicator(
             onRefresh: () => ref.read(syncControllerProvider.notifier).sync(),
@@ -671,7 +699,6 @@ class _SmartBody extends ConsumerWidget {
             ),
           ),
         ),
-        if (canAdd && !selecting) _AddBar(listId: inbox.id, smart: smart),
       ],
     );
   }
@@ -690,6 +717,7 @@ class _TagBody extends ConsumerWidget {
     final selecting = ref.watch(selectingProvider);
     return Column(
       children: [
+        if (!selecting && inbox != null) _AddBar(listId: inbox.id, defaultTag: tag.name),
         Expanded(
           child: RefreshIndicator(
             onRefresh: () => ref.read(syncControllerProvider.notifier).sync(),
@@ -722,7 +750,6 @@ class _TagBody extends ConsumerWidget {
             ),
           ),
         ),
-        if (!selecting && inbox != null) _AddBar(listId: inbox.id, defaultTag: tag.name),
       ],
     );
   }
@@ -1082,94 +1109,110 @@ class _TaskTileState extends ConsumerState<_TaskTile> {
       listName: listName,
       tags: tags,
     );
+    final scheme = Theme.of(context).colorScheme;
     final tile = AnimatedOpacity(
       opacity: _done ? 0.6 : 1.0,
       duration: const Duration(milliseconds: 180),
-      child: ListTile(
-        contentPadding: EdgeInsetsDirectional.only(start: 16 + 32.0 * depth, end: 12),
-        selected: picked || ref.watch(selectedTaskIdProvider) == task.id || ref.watch(keyboardTaskIdProvider) == task.id,
-        selectedTileColor: primary.withValues(alpha: 0.12),
-        hoverColor: Theme.of(context).colorScheme.surfaceContainerLow,
-        // While a selection is under way the check box gives way to a tick that says whether the row is picked.
-        leading: selecting
-            ? Padding(
-                padding: const EdgeInsets.all(12),
-                child: Icon(
-                  picked ? Icons.check_circle : Icons.radio_button_unchecked,
-                  key: Key('taskPick-${task.id}'),
-                  color: picked ? primary : muted,
-                ),
-              )
-            : Checkbox(
-                key: Key('taskCheck-${task.id}'),
-                value: _done,
-                side: flag == null ? null : BorderSide(color: flag, width: 2),
-                onChanged: (v) => _toggle(context, ref, v ?? false),
-              ),
-        title: Text(
-          task.title.isEmpty ? '(untitled)' : task.title,
-          // A row is two lines at most: the title has both only when there is nothing to say under it.
-          maxLines: details.isEmpty ? 2 : 1,
-          overflow: TextOverflow.ellipsis,
-          style: _done ? TextStyle(decoration: TextDecoration.lineThrough, color: muted) : null,
-        ),
-        subtitle: details.isEmpty ? null : details,
-        onTap: selecting
-            ? () => selection.toggle(task.id)
-            : () => ref.read(mouseHoldProvider).take(task.id) ? selection.add(task.id) : openTask(context, ref, task),
-        // A long press picks a row that cannot be dragged. For one that can, see [shellHoldsPress].
-        onLongPress: selecting || shellHoldsPress ? null : () => selection.add(task.id),
-        trailing: selecting
-            ? null
-            : Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (_hovered && task.status == TaskStatus.open.value && !isToday)
-                    IconButton(
-                      key: Key('hoverToday-${task.id}'),
-                      tooltip: 'Today',
-                      visualDensity: VisualDensity.compact,
-                      padding: EdgeInsets.zero,
-                      constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
-                      icon: Icon(Icons.today_outlined, size: 17, color: muted),
-                      onPressed: () => postponeWithUndo(ref, [task], PostponeTarget.today),
-                    ),
-                  if (_hovered && (isPinned(task) || (depth == 0 && task.status == TaskStatus.open.value)))
-                    IconButton(
-                      key: Key('hoverPin-${task.id}'),
-                      tooltip: isPinned(task) ? 'Unpin' : 'Pin',
-                      visualDensity: VisualDensity.compact,
-                      padding: EdgeInsets.zero,
-                      constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
-                      icon: Icon(
-                        isPinned(task) ? Icons.push_pin : Icons.push_pin_outlined,
-                        size: 17,
-                        color: isPinned(task) ? primary : muted,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 8),
+        child: DecoratedBox(
+          position: DecorationPosition.foreground,
+          decoration: BoxDecoration(
+            border: Border(
+              bottom: BorderSide(color: scheme.outlineVariant.withValues(alpha: 0.45), width: 0.5),
+            ),
+          ),
+          child: ListTile(
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+              contentPadding: EdgeInsetsDirectional.only(start: 10 + 28.0 * depth, end: 8),
+              selected:
+                  picked || ref.watch(selectedTaskIdProvider) == task.id || ref.watch(keyboardTaskIdProvider) == task.id,
+              selectedTileColor: primary.withValues(alpha: 0.12),
+              hoverColor: scheme.surfaceContainerLow,
+              // While a selection is under way the check box gives way to a tick that says whether the row is picked.
+              leading: selecting
+                  ? Padding(
+                      padding: const EdgeInsets.all(12),
+                      child: Icon(
+                        picked ? Icons.check_circle : Icons.radio_button_unchecked,
+                        key: Key('taskPick-${task.id}'),
+                        color: picked ? primary : muted,
                       ),
-                      onPressed: () => _onMenu(context, ref, isPinned(task) ? 'unpin' : 'pin'),
+                    )
+                  : Checkbox(
+                      key: Key('taskCheck-${task.id}'),
+                      value: _done,
+                      side: flag == null ? null : BorderSide(color: flag, width: 2),
+                      onChanged: (v) => _toggle(context, ref, v ?? false),
                     ),
-                  if (!showList && (subtasks?.total ?? 0) > 0)
-                    IconButton(
-                      key: Key('fold-${task.id}'),
-                      tooltip: collapsed ? 'Expand subtasks' : 'Collapse subtasks',
-                      visualDensity: VisualDensity.compact,
-                      padding: EdgeInsets.zero,
-                      constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
-                      icon: Icon(collapsed ? Icons.chevron_right : Icons.expand_more, size: 20),
-                      onPressed: () => ref.read(collapsedParentsProvider.notifier).toggle(task.id),
-                    ),
-                  AnimatedOpacity(
-                    opacity: _hovered || !wide ? 1.0 : 0.0,
-                    duration: const Duration(milliseconds: 120),
-                    child: PopupMenuButton<String>(
-                      key: Key('taskMenu-${task.id}'),
-                      tooltip: 'Task options',
-                      onSelected: (value) => _onMenu(context, ref, value),
-                      itemBuilder: (_) => menuItems,
-                    ),
-                  ),
-                ],
+              title: Text(
+                task.title.isEmpty ? '(untitled)' : task.title,
+                // A row is two lines at most: the title has both only when there is nothing to say under it.
+                maxLines: details.isEmpty ? 2 : 1,
+                overflow: TextOverflow.ellipsis,
+                style: _done
+                    ? TextStyle(decoration: TextDecoration.lineThrough, color: muted)
+                    : const TextStyle(fontWeight: FontWeight.w500),
               ),
+              subtitle: details.isEmpty ? null : details,
+              onTap: selecting
+                  ? () => selection.toggle(task.id)
+                  : () => ref.read(mouseHoldProvider).take(task.id) ? selection.add(task.id) : openTask(context, ref, task),
+              // A long press picks a row that cannot be dragged. For one that can, see [shellHoldsPress].
+              onLongPress: selecting || shellHoldsPress ? null : () => selection.add(task.id),
+              trailing: selecting
+                  ? null
+                  : Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (_hovered && task.status == TaskStatus.open.value && !isToday)
+                          IconButton(
+                            key: Key('hoverToday-${task.id}'),
+                            tooltip: 'Today',
+                            visualDensity: VisualDensity.compact,
+                            padding: EdgeInsets.zero,
+                            constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+                            icon: Icon(Icons.today_outlined, size: 17, color: muted),
+                            onPressed: () => postponeWithUndo(ref, [task], PostponeTarget.today),
+                          ),
+                        if (_hovered && (isPinned(task) || (depth == 0 && task.status == TaskStatus.open.value)))
+                          IconButton(
+                            key: Key('hoverPin-${task.id}'),
+                            tooltip: isPinned(task) ? 'Unpin' : 'Pin',
+                            visualDensity: VisualDensity.compact,
+                            padding: EdgeInsets.zero,
+                            constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+                            icon: Icon(
+                              isPinned(task) ? Icons.push_pin : Icons.push_pin_outlined,
+                              size: 17,
+                              color: isPinned(task) ? primary : muted,
+                            ),
+                            onPressed: () => _onMenu(context, ref, isPinned(task) ? 'unpin' : 'pin'),
+                          ),
+                        if (!showList && (subtasks?.total ?? 0) > 0)
+                          IconButton(
+                            key: Key('fold-${task.id}'),
+                            tooltip: collapsed ? 'Expand subtasks' : 'Collapse subtasks',
+                            visualDensity: VisualDensity.compact,
+                            padding: EdgeInsets.zero,
+                            constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                            icon: Icon(collapsed ? Icons.chevron_right : Icons.expand_more, size: 20),
+                            onPressed: () => ref.read(collapsedParentsProvider.notifier).toggle(task.id),
+                          ),
+                        AnimatedOpacity(
+                          opacity: _hovered || !wide ? 1.0 : 0.0,
+                          duration: const Duration(milliseconds: 120),
+                          child: PopupMenuButton<String>(
+                            key: Key('taskMenu-${task.id}'),
+                            tooltip: 'Task options',
+                            onSelected: (value) => _onMenu(context, ref, value),
+                            itemBuilder: (_) => menuItems,
+                          ),
+                        ),
+                      ],
+                    ),
+            ),
+        ),
       ),
     );
     final customActions = <CustomSemanticsAction, VoidCallback>{
@@ -1370,81 +1413,103 @@ class _AddBarState extends ConsumerState<_AddBar> {
     final zone = ref.watch(deviceZoneProvider).value;
     final voiceSupported = ref.watch(voiceInputProvider).isSupported;
     final preview = _previewText(zone);
-    final narrowInline = !widget.autofocus && MediaQuery.sizeOf(context).width < kSplitBreakpoint;
-    return SafeArea(
-      child: Padding(
-        padding: EdgeInsets.fromLTRB(16, 8, narrowInline ? 80 : 8, 8),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            if (_pendingNotes.isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 4),
-                child: InputChip(
-                  key: const Key('sharedNotesChip'),
-                  avatar: const Icon(Icons.link, size: 16),
-                  label: Text(_pendingNotes, maxLines: 1, overflow: TextOverflow.ellipsis),
-                  onDeleted: () => setState(() => _pendingNotes = ''),
-                ),
-              ),
-            if (preview != null)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 2),
-                child: Text(
-                  preview,
-                  key: const Key('quickAddPreview'),
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Theme.of(context).colorScheme.primary),
-                ),
-              ),
-            Row(
-              // Keyed because the preview above and the chips below can both appear in one frame: without it the row,
-              // and the field with its keyboard, would be built anew.
-              key: const Key('addTaskRow'),
-              children: [
-                Expanded(
-                  child: TextField(
-                    key: widget.fieldKey,
-                    controller: _controller,
-                    focusNode: _focus,
-                    autofocus: widget.autofocus,
-                    textInputAction: TextInputAction.done,
-                    decoration: const InputDecoration(
-                      hintText: 'Add a task: "call Sam fri 3pm #work !high"',
-                      border: InputBorder.none,
-                    ),
-                    onSubmitted: (_) => _add(),
-                  ),
-                ),
-                if (voiceSupported)
-                  IconButton(
-                    key: const Key('voiceAddButton'),
-                    tooltip: 'Voice input',
-                    icon: Icon(_listening ? Icons.mic : Icons.mic_none_outlined),
-                    onPressed: _listening ? null : _captureVoice,
-                  ),
-                IconButton(
-                  key: const Key('addTaskButton'),
-                  tooltip: 'Add task',
-                  icon: const Icon(Icons.add),
-                  onPressed: _add,
-                ),
-              ],
+    final scheme = Theme.of(context).colorScheme;
+    final inlineCard = !widget.autofocus;
+    final content = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (_pendingNotes.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 4),
+            child: InputChip(
+              key: const Key('sharedNotesChip'),
+              avatar: const Icon(Icons.link, size: 16),
+              label: Text(_pendingNotes, maxLines: 1, overflow: TextOverflow.ellipsis),
+              onDeleted: () => setState(() => _pendingNotes = ''),
             ),
-            // Only while the field is in use, so the bar is no taller the rest of the time.
-            if (zone != null && (_focus.hasFocus || _controller.text.isNotEmpty || _chipMenuOpen))
-              Padding(
-                padding: const EdgeInsets.only(right: 8),
-                child: QuickAddChips(
-                  text: _controller.text,
-                  zone: zone,
-                  onEdit: _setText,
-                  onMenu: (open) => setState(() => _chipMenuOpen = open),
+          ),
+        if (preview != null)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 2),
+            child: Text(
+              preview,
+              key: const Key('quickAddPreview'),
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(color: scheme.primary),
+            ),
+          ),
+        Row(
+          // Keyed because the preview above and the chips below can both appear in one frame: without it the row,
+          // and the field with its keyboard, would be built anew.
+          key: const Key('addTaskRow'),
+          children: [
+            if (inlineCard) ...[
+              Icon(Icons.add, size: 18, color: _focus.hasFocus ? scheme.primary : scheme.onSurfaceVariant),
+              const SizedBox(width: 8),
+            ],
+            Expanded(
+              child: TextField(
+                key: widget.fieldKey,
+                controller: _controller,
+                focusNode: _focus,
+                autofocus: widget.autofocus,
+                textInputAction: TextInputAction.done,
+                decoration: const InputDecoration(
+                  hintText: 'Add a task: "call Sam fri 3pm #work !high"',
+                  border: InputBorder.none,
+                  isDense: true,
+                  contentPadding: EdgeInsets.symmetric(vertical: 8),
                 ),
+                onSubmitted: (_) => _add(),
               ),
+            ),
+            if (voiceSupported)
+              IconButton(
+                key: const Key('voiceAddButton'),
+                tooltip: 'Voice input',
+                visualDensity: VisualDensity.compact,
+                icon: Icon(_listening ? Icons.mic : Icons.mic_none_outlined),
+                onPressed: _listening ? null : _captureVoice,
+              ),
+            IconButton(
+              key: const Key('addTaskButton'),
+              tooltip: 'Add task',
+              visualDensity: VisualDensity.compact,
+              icon: const Icon(Icons.add),
+              onPressed: _add,
+            ),
           ],
         ),
+        // Only while the field is in use, so the bar is no taller the rest of the time.
+        if (zone != null && (_focus.hasFocus || _controller.text.isNotEmpty || _chipMenuOpen))
+          Padding(
+            padding: const EdgeInsets.only(right: 8, top: 4),
+            child: QuickAddChips(
+              text: _controller.text,
+              zone: zone,
+              onEdit: _setText,
+              onMenu: (open) => setState(() => _chipMenuOpen = open),
+            ),
+          ),
+      ],
+    );
+    if (!inlineCard) {
+      return SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
+          child: content,
+        ),
+      );
+    }
+    return Container(
+      margin: const EdgeInsets.fromLTRB(16, 10, 16, 6),
+      padding: const EdgeInsets.fromLTRB(12, 2, 4, 2),
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: _focus.hasFocus ? scheme.primary : scheme.outlineVariant),
       ),
+      child: content,
     );
   }
 }
