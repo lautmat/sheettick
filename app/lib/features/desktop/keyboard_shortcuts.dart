@@ -135,6 +135,9 @@ bool handleInboxKeyEvent(BuildContext context, WidgetRef ref, KeyEvent event) {
     if (targets.isEmpty) return false;
     if (key == LogicalKeyboardKey.keyD) {
       runBulkAction(context, ref, targets, BulkAction.complete);
+      if (targets.any((t) => t.id == ref.read(keyboardTaskIdProvider))) {
+        ref.read(keyboardTaskIdProvider.notifier).select(null);
+      }
       return true;
     }
     if (key == LogicalKeyboardKey.digit1 || key == LogicalKeyboardKey.numpad1) {
@@ -155,7 +158,9 @@ bool handleInboxKeyEvent(BuildContext context, WidgetRef ref, KeyEvent event) {
   if (hw.isAltPressed || hw.isMetaPressed || isEditingTextFocus()) return false;
 
   if (key == LogicalKeyboardKey.arrowDown || key == LogicalKeyboardKey.arrowUp) {
-    final tasks = ref.read(shownTasksProvider);
+    final shown = ref.read(shownTasksProvider);
+    final open = shown.where((t) => t.status == 0).toList();
+    final tasks = open.isNotEmpty ? open : shown;
     final current = ref.read(keyboardTaskIdProvider) ?? ref.read(selectedTaskIdProvider);
     final next = stepTaskId(tasks, current, key == LogicalKeyboardKey.arrowDown ? 1 : -1);
     ref.read(keyboardTaskIdProvider.notifier).select(next);

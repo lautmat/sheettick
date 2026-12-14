@@ -102,7 +102,9 @@ final collapsedFoldersProvider = NotifierProvider<CollapsedFolders, Set<String>>
 
 /// Folders with their lists, the Archived lists, tags, and buttons to add a list or a folder.
 class ListsSidebar extends ConsumerWidget {
-  const ListsSidebar({super.key});
+  const ListsSidebar({super.key, this.footer});
+
+  final Widget? footer;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -116,12 +118,45 @@ class ListsSidebar extends ConsumerWidget {
     final live = lists.where((l) => !l.archived).toList();
     final archived = lists.where((l) => l.archived && !l.isInbox).toList();
     final tagEntries = tagTree(tags);
+    final scheme = Theme.of(context).colorScheme;
+    final headerStyle = Theme.of(context).textTheme.labelMedium?.copyWith(
+          color: scheme.onSurfaceVariant,
+          letterSpacing: 0.6,
+          fontWeight: FontWeight.w600,
+        );
 
-    return ListView(
+    final listView = ListView(
       padding: const EdgeInsets.symmetric(vertical: 8),
       children: [
         for (final s in SmartList.values.where((s) => s.index < SmartList.completed.index)) _SmartTile(smart: s),
-        const Divider(),
+        const Divider(height: 16, indent: 12, endIndent: 12),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 2, 6, 2),
+          child: Row(
+            children: [
+              Text('LISTS', style: headerStyle),
+              const Spacer(),
+              IconButton(
+                key: const Key('newList'),
+                tooltip: 'New list',
+                visualDensity: VisualDensity.compact,
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+                icon: const Icon(Icons.add, size: 17),
+                onPressed: () => _newList(context, ref),
+              ),
+              IconButton(
+                key: const Key('newFolder'),
+                tooltip: 'New folder',
+                visualDensity: VisualDensity.compact,
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+                icon: const Icon(Icons.create_new_folder_outlined, size: 16),
+                onPressed: () => _newFolder(context, ref),
+              ),
+            ],
+          ),
+        ),
         for (final l in live.where((l) => !inFolder(l))) _ListTile(list: l),
         for (final f in folders) ...[
           _FolderHeader(folder: f, collapsed: collapsedFolders.contains(f.id)),
@@ -129,42 +164,45 @@ class ListsSidebar extends ConsumerWidget {
             for (final l in live.where((l) => l.folderId == f.id && !l.isInbox)) _ListTile(list: l, indented: true),
         ],
         if (archived.isNotEmpty) _ArchivedSection(lists: archived),
-        const Divider(),
+        const Divider(height: 16, indent: 12, endIndent: 12),
         for (final s in SmartList.values.where((s) => s.index >= SmartList.completed.index)) _SmartTile(smart: s),
-        const Divider(),
-        ListTile(
-          key: const Key('newList'),
-          leading: const Icon(Icons.add),
-          title: const Text('New list'),
-          onTap: () => _newList(context, ref),
-        ),
-        ListTile(
-          key: const Key('newFolder'),
-          leading: const Icon(Icons.create_new_folder_outlined),
-          title: const Text('New folder'),
-          onTap: () => _newFolder(context, ref),
-        ),
-        const Divider(),
-        ListTile(
+        const Divider(height: 16, indent: 12, endIndent: 12),
+        Padding(
           key: const Key('tagsHeader'),
-          dense: true,
-          leading: const Icon(Icons.label_outline),
-          title: Text('Tags', style: Theme.of(context).textTheme.titleSmall),
-          trailing: IconButton(
-            key: const Key('newTag'),
-            tooltip: 'New tag',
-            icon: const Icon(Icons.add, size: 18),
-            onPressed: () => _newTag(context, ref),
+          padding: const EdgeInsets.fromLTRB(16, 2, 6, 2),
+          child: Row(
+            children: [
+              Text('TAGS', style: headerStyle),
+              const Spacer(),
+              IconButton(
+                key: const Key('newTag'),
+                tooltip: 'New tag',
+                visualDensity: VisualDensity.compact,
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+                icon: const Icon(Icons.add, size: 17),
+                onPressed: () => _newTag(context, ref),
+              ),
+            ],
           ),
         ),
         for (final entry in tagEntries) _TagTile(tag: entry.tag, depth: entry.depth),
         if (kDevTools)
           ListTile(
             key: const Key('importTickTick'),
-            leading: const Icon(Icons.download_outlined),
+            visualDensity: const VisualDensity(vertical: -2),
+            leading: const Icon(Icons.download_outlined, size: 18),
             title: const Text('Import from TickTick (dev)'),
             onTap: () => showTickTickImportDialog(context),
           ),
+      ],
+    );
+    if (footer == null) return listView;
+    return Column(
+      children: [
+        Expanded(child: listView),
+        const Divider(height: 1),
+        footer!,
       ],
     );
   }
@@ -200,6 +238,7 @@ class _SmartTile extends ConsumerWidget {
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 1),
       child: ListTile(
         key: Key('smart-${smart.name}'),
+        visualDensity: const VisualDensity(vertical: -2),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
         selectedTileColor: scheme.primaryContainer.withValues(alpha: 0.45),
         selected: ref.watch(selectedSmartListProvider) == smart,
@@ -276,6 +315,7 @@ class _ListTile extends ConsumerWidget {
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 1),
       child: ListTile(
         key: Key('list-${list.id}'),
+        visualDensity: const VisualDensity(vertical: -2),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
         selectedTileColor: scheme.primaryContainer.withValues(alpha: 0.45),
         contentPadding: EdgeInsets.only(left: indented ? 24 : 12, right: list.isInbox ? 12 : 0),
@@ -618,6 +658,7 @@ class _TagTile extends ConsumerWidget {
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 1),
       child: ListTile(
         key: Key('tag-${tag.id}'),
+        visualDensity: const VisualDensity(vertical: -2),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
         selectedTileColor: scheme.primaryContainer.withValues(alpha: 0.45),
         contentPadding: EdgeInsets.only(left: 12.0 + 16.0 * indent, right: 0),
