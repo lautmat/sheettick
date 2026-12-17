@@ -117,7 +117,9 @@ class TaskNotesController extends TextEditingController {
         flush();
         children.add(
           WidgetSpan(
-            alignment: PlaceholderAlignment.middle,
+            // Top-aligned: RenderEditable places a middle/baseline-aligned placeholder relative to the caret's line
+            // box, which makes a tall image sit above the field (overlapping the label).
+            alignment: PlaceholderAlignment.top,
             child: NoteAttachmentInline(key: NoteAttachmentInline.keyFor(ref.id), ref: ref),
           ),
         );

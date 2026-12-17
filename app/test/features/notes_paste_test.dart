@@ -247,6 +247,22 @@ void main() {
     await unmount(tester);
   });
 
+  testWidgets('the inline preview stays inside the notes field, not over the Notes label', (tester) async {
+    final clipboard = _FakeClipboard(
+      ClipboardContent(image: (name: 'pasted-image.png', path: null, bytes: _samplePng, openStream: null, size: _samplePng.length)),
+    );
+    await openTask(tester, clipboard);
+    await pasteWithCtrlV(tester);
+    final att = (await attachments()).single;
+    final field = tester.getRect(find.byKey(const Key('taskNotesField')));
+    final inline = tester.getRect(find.byKey(ValueKey('noteInlineAttachment-${att.id}')));
+    expect(inline.top, greaterThanOrEqualTo(field.top), reason: 'the image must not be painted above the field');
+    expect(inline.bottom, lessThanOrEqualTo(field.bottom + 0.5));
+    expect(inline.left, greaterThanOrEqualTo(field.left));
+    expect(inline.right, lessThanOrEqualTo(field.right));
+    await unmount(tester);
+  });
+
   testWidgets('typing around an inline image keeps the Markdown in the right place', (tester) async {
     final clipboard = _FakeClipboard(
       ClipboardContent(image: (name: 'pasted-image.png', path: null, bytes: _samplePng, openStream: null, size: _samplePng.length)),
