@@ -492,9 +492,12 @@ void main() {
       DateTime wall(String? at) => TaskDates.fromRow(dueAt: at, tz: zone, deviceZone: zone).due!;
       final undated = await seedTask(tester, 'Undated');
       await start(tester);
-      // The 15th, or the 16th when today is the 15th: a day of this month that is not today, whatever the month.
+      // A day of this month that is neither today nor the day the timed task is already due (today - 2), so both tasks
+      // move. The date picker shows the 15th of the month; when that is today or the seeded day, the 16th is used.
       final today = const TaskDates(zone: zone).wallOf(DateTime.now());
-      final pick = today.day == 15 ? 16 : 15;
+      final seededDay = day(-2);
+      String ymdOf(int d) => '${today.year.toString().padLeft(4, '0')}-${today.month.toString().padLeft(2, '0')}-${d.toString().padLeft(2, '0')}';
+      final pick = ymdOf(15) != seededDay && 15 != today.day ? 15 : 16;
 
       await holdAndLift(tester, timed);
       await tapTask(tester, undated);
