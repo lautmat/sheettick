@@ -71,3 +71,6 @@ does not hold.
   `com.lmathieu.sheettick/clipboard` for copied files (`CF_HDROP` on Windows, content URIs copied to the cache on
   Android), text and images (PNG clipboard format or `CF_DIB`, re-encoded to PNG by `core/attachments/clipboard_bridge.dart`).
   Pasted files and images are ordinary attachments, synced to Drive like attached ones.
+- **Attachment cache** (`<app support>/attachments/<id>/`): after a sync cycle the cache is pruned (`core/attachments/attachment_prune.dart`):
+  folders of tombstoned attachments past a 24 h grace period (Undo lives seconds) and folders with no attachment row
+  at all. Attachments of tasks in the Trash are kept, since restoring the task brings them back.

@@ -1,6 +1,8 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../attachments/attachment_prune.dart';
 import '../attachments/attachment_sync.dart';
 import '../auth/auth_controller.dart';
 import '../db/database.dart';
@@ -37,6 +39,7 @@ class SyncController extends Notifier<SyncStatus> {
   static const period = Duration(minutes: 2);
 
   Timer? _debounceTimer;
+  bool _prunedCache = false;
 
   @override
   SyncStatus build() {
@@ -58,8 +61,23 @@ class SyncController extends Notifier<SyncStatus> {
     _debounceTimer = Timer(debounce, sync);
   }
 
+  /// Removes cached attachment files that no live attachment row uses (deleted rows past the undo window, and
+  /// cache folders with no row). Runs once per app session, signed in or not: a local delete needs no network.
+  Future<void> _pruneAttachmentCache() async {
+    if (_prunedCache) return;
+    _prunedCache = true;
+    try {
+      final cache = await ref.read(attachmentCacheProvider.future);
+      await pruneAttachmentCache(store: ref.read(localStoreProvider), cache: cache);
+    } catch (e) {
+      // Best effort: leftover files are harmless and the next session tries again.
+      debugPrint('Could not prune the attachment cache: $e');
+    }
+  }
+
   Future<void> sync() async {
     if (state.isSyncing) return;
+    unawaited(_pruneAttachmentCache());
     final backend = ref.read(sheetsBackendProvider);
     if (backend == null) {
       state = SyncStatus(SyncPhase.needsSignIn, lastSyncedAt: state.lastSyncedAt);

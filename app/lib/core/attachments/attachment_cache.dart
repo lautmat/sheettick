@@ -13,11 +13,14 @@ class AttachmentCache {
 
   final Directory rootDir;
 
-  Directory _dirFor(String attachmentId) {
+  /// The directory name an attachment id maps to.
+  static String safeIdFor(String attachmentId) {
     final safeId = attachmentId.replaceAll(RegExp(r'[^A-Za-z0-9_-]'), '_');
     if (safeId.isEmpty) throw ArgumentError.value(attachmentId, 'attachmentId', 'cannot be empty');
-    return Directory(p.join(rootDir.path, safeId));
+    return safeId;
   }
+
+  Directory _dirFor(String attachmentId) => Directory(p.join(rootDir.path, safeIdFor(attachmentId)));
 
   /// Target file path for [attachmentId] and [name].
   File fileFor(String attachmentId, String name) => File(p.join(_dirFor(attachmentId).path, sanitizeAttachmentName(name)));

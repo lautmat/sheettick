@@ -6,6 +6,7 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
 import '../attachments/attachment_cache.dart';
+import '../attachments/attachment_prune.dart';
 import '../attachments/attachment_drive_backend.dart';
 import '../attachments/attachment_sync.dart';
 import '../auth/auth_service.dart' show AuthException;
@@ -126,8 +127,9 @@ Future<({BackgroundSyncOutcome outcome, String? error})> _run({
     final hasPendingUpload = rows.values.any(
       (r) => r.fields['deleted'] != true && ((r.fields['drive_file_id'] as String?) ?? '').isEmpty,
     );
+    AttachmentCache? cache;
     if (hasPendingUpload) {
-      final cache = await (openCache != null
+      cache = await (openCache != null
           ? openCache()
           : getApplicationSupportDirectory().then((d) => AttachmentCache(Directory(p.join(d.path, 'attachments')))));
       if (cache != null) {
@@ -139,6 +141,16 @@ Future<({BackgroundSyncOutcome outcome, String? error})> _run({
       }
     }
     final result = await SyncEngine(backend: backend, store: store, deviceId: deviceId, deviceZone: deviceZone).sync();
+    try {
+      final pruneCache = cache ??
+          await (openCache != null
+              ? openCache()
+              : getApplicationSupportDirectory().then((d) => AttachmentCache(Directory(p.join(d.path, 'attachments')))));
+      if (pruneCache != null) await pruneAttachmentCache(store: store, cache: pruneCache);
+    } catch (e) {
+      // Best effort: leftover files are harmless and the next run tries again.
+      debugPrint('Background sync could not prune the attachment cache: $e');
+    }
     if (result.changedIds.values.any((ids) => ids.isNotEmpty)) {
       try {
         await replanReminders();
