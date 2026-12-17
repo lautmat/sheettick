@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:drift/drift.dart' hide Column;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -11,24 +12,19 @@ import '../../core/attachments/attachment_sync.dart';
 import '../../core/attachments/attachment_utils.dart';
 import '../../core/attachments/clipboard_bridge.dart';
 import '../../core/providers.dart';
+import '../../core/tasks/note_attachments.dart';
 import '../../core/tasks/note_links.dart';
 import 'attachment_actions.dart';
 import 'attachments_section.dart';
 import 'note_attachment_image.dart';
 
+import 'task_notes_controller.dart';
+export '../../core/tasks/note_attachments.dart' show noteAttachmentFileMarkdown, noteAttachmentImageMarkdown;
+
 /// Opens [uri] in the browser or the mail app.
 typedef LinkOpener = Future<bool> Function(Uri uri);
 
 Future<bool> _openExternally(Uri uri) => launchUrl(uri, mode: LaunchMode.externalApplication);
-
-/// Markdown link to an attachment (image or file) stored for the task: `![alt](attachment:<id>)` or `[name](attachment:<id>)`.
-String noteAttachmentImageMarkdown(String attachmentId, String name) =>
-    '![${_escapeMarkdownLabel(name)}](attachment:$attachmentId)';
-
-String noteAttachmentFileMarkdown(String attachmentId, String name) =>
-    '[${_escapeMarkdownLabel(name)}](attachment:$attachmentId)';
-
-String _escapeMarkdownLabel(String text) => text.replaceAll(r'\', r'\\').replaceAll('[', r'\[').replaceAll(']', r'\]').replaceAll('\n', ' ');
 
 /// A task's notes: rendered Markdown (headings, lists, links, bold, code, pasted images) while they are not being
 /// edited, the raw text in a field while they are. Tapping the rendered notes starts editing; leaving the field
@@ -60,7 +56,12 @@ class TaskNotesField extends ConsumerStatefulWidget {
 
 class _TaskNotesFieldState extends ConsumerState<TaskNotesField> {
   final _focus = FocusNode();
-  late bool _editing = widget.controller.text.trim().isEmpty;
+
+  String get _notesMarkdown {
+    final c = widget.controller;
+    return c is TaskNotesController ? c.markdown : c.text;
+  }
+  late bool _editing = _notesMarkdown.trim().isEmpty;
 
   @override
   void initState() {
@@ -76,7 +77,7 @@ class _TaskNotesFieldState extends ConsumerState<TaskNotesField> {
 
   void _onFocus() {
     // Leaving the field shows the notes rendered, unless there is nothing to render.
-    if (!_focus.hasFocus && _editing && widget.controller.text.trim().isNotEmpty) {
+    if (!_focus.hasFocus && _editing && _notesMarkdown.trim().isNotEmpty) {
       setState(() => _editing = false);
     }
   }
@@ -190,31 +191,55 @@ class _TaskNotesFieldState extends ConsumerState<TaskNotesField> {
         }
         return;
       }
-      final refs = [
+      _insertReferences([
         for (final a in added)
-          if (isImageAttachment(a.mime, a.name))
-            noteAttachmentImageMarkdown(a.id, a.name)
-          else
-            noteAttachmentFileMarkdown(a.id, a.name),
-      ].join('\n');
-      _insertAtSelection(refs);
+          NoteAttachmentRef(id: a.id, label: a.name, image: isImageAttachment(a.mime, a.name)),
+      ]);
     } catch (e) {
       if (mounted) messenger?.showSnackBar(SnackBar(content: Text('Could not paste from the clipboard: $e')));
     }
   }
 
-  void _insertAtSelection(String snippet) {
-    final value = widget.controller.value;
+  /// Inserts attachment references at the caret (replacing any selection). With a [TaskNotesController] each reference
+  /// goes into the buffer as one placeholder so the field draws it inline; any other controller gets the Markdown.
+  void _insertReferences(List<NoteAttachmentRef> refs) {
+    if (refs.isEmpty) return;
+    final controller = widget.controller;
+    if (controller is TaskNotesController) {
+      controller.insertReferences(refs);
+      return;
+    }
+    final snippet = refs.map((r) => r.markdown).join('\n');
+    final value = controller.value;
     final text = value.text;
     final selection = value.selection.isValid ? value.selection : TextSelection.collapsed(offset: text.length);
     final start = selection.start.clamp(0, text.length);
     final end = selection.end.clamp(start, text.length);
-    final next = text.replaceRange(start, end, snippet);
-    widget.controller.value = TextEditingValue(
-      text: next,
+    controller.value = TextEditingValue(
+      text: text.replaceRange(start, end, snippet),
       selection: TextSelection.collapsed(offset: start + snippet.length),
     );
   }
+
+  /// Copies (or cuts) the selection to the system clipboard as Markdown: attachment placeholders in the buffer are
+  /// written out as their `attachment:` Markdown.
+  void _copySelection(bool cut, {EditableTextState? state}) {
+    final controller = widget.controller;
+    final selection = controller.selection;
+    if (!selection.isValid || selection.isCollapsed) return;
+    final buffered = selection.textInside(controller.text);
+    final text = controller is TaskNotesController ? controller.markdownOf(buffered) : buffered;
+    Clipboard.setData(ClipboardData(text: text));
+    if (cut) {
+      controller.value = TextEditingValue(
+        text: controller.text.replaceRange(selection.start, selection.end, ''),
+        selection: TextSelection.collapsed(offset: selection.start),
+      );
+    }
+    state?.hideToolbar(false);
+  }
+
+  bool _isNotesController() => widget.controller is TaskNotesController;
 
   Future<void> _onContentInserted(KeyboardInsertedContent content) async {
     final data = content.data;
@@ -235,7 +260,21 @@ class _TaskNotesFieldState extends ConsumerState<TaskNotesField> {
   }
 
   Widget _buildContextMenu(BuildContext context, EditableTextState editableTextState) {
-    final items = List<ContextMenuButtonItem>.of(editableTextState.contextMenuButtonItems);
+    final items = <ContextMenuButtonItem>[
+      for (final item in editableTextState.contextMenuButtonItems)
+        if (_isNotesController() && item.type == ContextMenuButtonType.copy)
+          ContextMenuButtonItem(
+            type: item.type,
+            onPressed: item.onPressed == null ? null : () => _copySelection(false, state: editableTextState),
+          )
+        else if (_isNotesController() && item.type == ContextMenuButtonType.cut)
+          ContextMenuButtonItem(
+            type: item.type,
+            onPressed: item.onPressed == null ? null : () => _copySelection(true, state: editableTextState),
+          )
+        else
+          item,
+    ];
     void paste() {
       unawaited(_pasteInto(pasteText: () => editableTextState.pasteText(SelectionChangedCause.toolbar)));
     }
@@ -263,6 +302,7 @@ class _TaskNotesFieldState extends ConsumerState<TaskNotesField> {
       return Actions(
         actions: <Type, Action<Intent>>{
           PasteTextIntent: _NotesPasteAction(this),
+          if (_isNotesController()) CopySelectionTextIntent: _NotesCopyAction(this),
         },
         child: TextField(
           key: const Key('taskNotesField'),
@@ -297,7 +337,7 @@ class _TaskNotesFieldState extends ConsumerState<TaskNotesField> {
           child: Padding(
             padding: const EdgeInsets.symmetric(vertical: 12),
             child: MarkdownBody(
-              data: widget.controller.text,
+              data: _notesMarkdown,
               styleSheet: MarkdownStyleSheet.fromTheme(theme),
               onTapLink: (text, href, title) => _open(href),
               imageBuilder: (uri, title, alt) {
@@ -338,6 +378,19 @@ class _NotesPasteAction extends ContextAction<PasteTextIntent> {
         },
       ),
     );
+    return null;
+  }
+}
+
+/// Ctrl+C / Ctrl+X in the notes: copies the selection as Markdown, with attachment placeholders written out.
+class _NotesCopyAction extends ContextAction<CopySelectionTextIntent> {
+  _NotesCopyAction(this.state);
+
+  final _TaskNotesFieldState state;
+
+  @override
+  Object? invoke(CopySelectionTextIntent intent, [BuildContext? context]) {
+    state._copySelection(intent.collapseSelection);
     return null;
   }
 }

@@ -16,6 +16,7 @@ import 'package:sheettick/core/db/database.dart';
 import 'package:sheettick/core/providers.dart';
 import 'package:sheettick/core/sync/local_store.dart';
 import 'package:sheettick/core/sync/local_writer.dart';
+import 'package:sheettick/core/tasks/note_attachments.dart';
 import 'package:sheettick/features/tasks/attachments_section.dart';
 
 import '../support/fake_auth_service.dart';
@@ -208,6 +209,83 @@ void main() {
 
     expect(await attachments(), isEmpty);
     expect((await tasks()).single.content, 'hello from the clipboard');
+    await unmount(tester);
+  });
+
+  testWidgets('while editing, the pasted image shows inline in the field with the caret after it, not the Markdown link',
+      (tester) async {
+    final clipboard = _FakeClipboard(
+      ClipboardContent(image: (name: 'pasted-image.png', path: null, bytes: _samplePng, openStream: null, size: _samplePng.length)),
+    );
+    await openTask(tester, clipboard);
+    await pasteWithCtrlV(tester);
+
+    final fieldFinder = find.byKey(const Key('taskNotesField'));
+    expect(fieldFinder, findsOneWidget, reason: 'still editing');
+    final att = (await attachments()).single;
+    // The image is rendered inside the editable field itself (a placeholder widget), not as the raw link text.
+    expect(find.byKey(ValueKey('noteInlineAttachment-${att.id}')), findsOneWidget);
+    expect(find.textContaining('attachment:'), findsNothing);
+    expect(
+      find.descendant(of: fieldFinder, matching: find.textContaining('pasted-image.png')),
+      findsNothing,
+      reason: 'the name is not shown as text in the field for an image',
+    );
+    final inlineImage = find.descendant(
+      of: find.byKey(ValueKey('noteInlineAttachment-${att.id}')),
+      matching: find.byType(Image),
+    );
+    expect(inlineImage, findsOneWidget);
+    expect(tester.widget<Image>(inlineImage).image, isA<FileImage>());
+
+    // The caret sits after the single placeholder that stands for the reference.
+    final field = tester.widget<TextField>(fieldFinder);
+    expect(field.controller!.selection, const TextSelection.collapsed(offset: 1));
+    expect(field.controller!.text.codeUnits.where(isNotePlaceholder), hasLength(1));
+    // The saved Markdown is the full reference.
+    expect((await tasks()).single.content, '![pasted-image.png](attachment:${att.id})');
+    await unmount(tester);
+  });
+
+  testWidgets('typing around an inline image keeps the Markdown in the right place', (tester) async {
+    final clipboard = _FakeClipboard(
+      ClipboardContent(image: (name: 'pasted-image.png', path: null, bytes: _samplePng, openStream: null, size: _samplePng.length)),
+    );
+    await openTask(tester, clipboard);
+    await pasteWithCtrlV(tester);
+    await tester.enterText(find.byKey(const Key('taskNotesField')), 'before ${String.fromCharCode(0xE000)} after');
+    await tester.pump(const Duration(milliseconds: 1600));
+    await settle(tester);
+    final att = (await attachments()).single;
+    expect((await tasks()).single.content, 'before ![pasted-image.png](attachment:${att.id}) after');
+    await unmount(tester);
+  });
+
+  testWidgets('Ctrl+C in the notes copies an inline image reference as its Markdown', (tester) async {
+    final clipboard = _FakeClipboard(
+      ClipboardContent(image: (name: 'pasted-image.png', path: null, bytes: _samplePng, openStream: null, size: _samplePng.length)),
+    );
+    final copied = <String>[];
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.setData') {
+        copied.add(((call.arguments as Map)['text'] as String?) ?? '');
+        return null;
+      }
+      return null;
+    });
+    addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, null));
+    await openTask(tester, clipboard);
+    await pasteWithCtrlV(tester);
+    final att = (await attachments()).single;
+    final fieldFinder = find.byKey(const Key('taskNotesField'));
+    final controller = tester.widget<TextField>(fieldFinder).controller!;
+    controller.selection = TextSelection(baseOffset: 0, extentOffset: controller.text.length);
+    await tester.pump();
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyC);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.pump();
+    expect(copied, ['![pasted-image.png](attachment:${att.id})']);
     await unmount(tester);
   });
 

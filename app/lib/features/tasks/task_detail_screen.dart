@@ -20,6 +20,7 @@ import 'repeat_history_section.dart';
 import 'skip_action.dart';
 import 'subtasks_section.dart';
 import 'task_attributes.dart';
+import 'task_notes_controller.dart';
 import 'task_pane_providers.dart';
 import 'task_providers.dart';
 
@@ -43,7 +44,7 @@ class TaskDetailScreen extends ConsumerStatefulWidget {
 
 class _TaskDetailScreenState extends ConsumerState<TaskDetailScreen> {
   late final _title = TextEditingController(text: widget.task.title);
-  late final _notes = TextEditingController(text: widget.task.content);
+  late final _notes = TaskNotesController(markdown: widget.task.content);
 
   // What is stored as of the last save: an edit is a difference from these.
   late var _savedTitle = widget.task.title;
@@ -93,7 +94,7 @@ class _TaskDetailScreenState extends ConsumerState<TaskDetailScreen> {
     final taskAsync = ref.read(taskProvider(_id));
     if (taskAsync.isLoading || (taskAsync.value?.deleted ?? false)) return;
     final title = _title.text.trim();
-    final notes = _notes.text;
+    final notes = _notes.markdown;
     final changes = <String, Object?>{
       if (title.isNotEmpty && title != _savedTitle) 'title': title,
       if (notes != _savedNotes) 'content': notes,
