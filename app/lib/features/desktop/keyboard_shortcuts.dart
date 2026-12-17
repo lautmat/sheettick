@@ -24,6 +24,11 @@ const kKeyboardShortcuts = <({String keys, String action})>[
   (keys: 'Ctrl+M', action: 'Move to list'),
   (keys: 'Delete', action: 'Move to Trash'),
   (keys: 'Ctrl+/', action: 'Keyboard shortcuts'),
+  (keys: 'Ctrl+B', action: 'Bold (in notes)'),
+  (keys: 'Ctrl+I', action: 'Italic (in notes)'),
+  (keys: 'Ctrl+U', action: 'Underline (in notes)'),
+  (keys: 'Ctrl+Shift+X', action: 'Strikethrough (in notes)'),
+  (keys: 'Ctrl+E', action: 'Inline code (in notes)'),
 ];
 
 /// Task id currently highlighted by arrow-key navigation in the visible list.

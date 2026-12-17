@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../core/tasks/note_attachments.dart';
+import '../../core/tasks/note_formatting.dart';
 import 'note_attachment_inline.dart';
 
 /// The notes editor's text controller. Its buffer ([text]) holds each attachment reference (`![name](attachment:<id>)`
@@ -94,19 +95,45 @@ class TaskNotesController extends TextEditingController {
     );
   }
 
+  /// Applies or removes [format] on the selection (or at the caret) in the buffer, as one undoable edit.
+  void toggleFormat(NoteFormat format) {
+    final edit = toggleNoteFormat(text, selection, format);
+    value = TextEditingValue(text: edit.text, selection: edit.selection);
+  }
+
+  /// The style for a formatting span: bold/italic/underline/strike/code layered over the field's own [style].
+  TextStyle _formatStyle(TextStyle? base, Set<NoteFormat> formats) {
+    var style = base;
+    if (formats.contains(NoteFormat.bold)) style = (style ?? const TextStyle()).copyWith(fontWeight: FontWeight.bold);
+    if (formats.contains(NoteFormat.italic)) style = (style ?? const TextStyle()).copyWith(fontStyle: FontStyle.italic);
+    if (formats.contains(NoteFormat.underline)) {
+      style = (style ?? const TextStyle()).copyWith(decoration: TextDecoration.underline);
+    }
+    if (formats.contains(NoteFormat.strikethrough)) {
+      style = (style ?? const TextStyle()).copyWith(decoration: TextDecoration.lineThrough);
+    }
+    if (formats.contains(NoteFormat.underline) && formats.contains(NoteFormat.strikethrough)) {
+      style = (style ?? const TextStyle()).copyWith(decoration: TextDecoration.combine([TextDecoration.underline, TextDecoration.lineThrough]));
+    }
+    if (formats.contains(NoteFormat.code)) style = (style ?? const TextStyle()).copyWith(fontFamily: 'monospace');
+    return style ?? const TextStyle();
+  }
+
   @override
   TextSpan buildTextSpan({required BuildContext context, TextStyle? style, required bool withComposing}) {
     final buffer = value.text;
     final composing = withComposing && value.isComposingRangeValid && !value.composing.isCollapsed ? value.composing : null;
     final composingStyle = style?.merge(const TextStyle(decoration: TextDecoration.underline)) ??
         const TextStyle(decoration: TextDecoration.underline);
+    final formatSpans = noteFormatSpans(buffer);
+    var spanIndex = 0;
     final children = <InlineSpan>[];
     final plain = StringBuffer();
-    var plainStyle = style;
+    TextStyle? plainStyle;
 
     void flush() {
       if (plain.isEmpty) return;
-      children.add(TextSpan(text: plain.toString(), style: plainStyle));
+      children.add(TextSpan(text: plain.toString(), style: plainStyle == style ? null : plainStyle));
       plain.clear();
     }
 
@@ -125,16 +152,23 @@ class TaskNotesController extends TextEditingController {
         );
         continue;
       }
+      while (spanIndex < formatSpans.length && formatSpans[spanIndex].end <= i) {
+        spanIndex++;
+      }
+      final formats = spanIndex < formatSpans.length && formatSpans[spanIndex].start <= i
+          ? formatSpans[spanIndex].formats
+          : const <NoteFormat>{};
       final inComposing = composing != null && composing.start <= i && i < composing.end;
-      final nextStyle = inComposing ? composingStyle : style;
-      if (!identical(nextStyle, plainStyle)) {
+      var target = formats.isEmpty ? style : _formatStyle(style, formats);
+      if (inComposing) target = (target ?? const TextStyle()).merge(composingStyle);
+      if (plainStyle != target) {
         flush();
-        plainStyle = nextStyle;
+        plainStyle = target;
       }
       plain.writeCharCode(unit);
     }
     flush();
-    if (children.length == 1 && children.first is TextSpan && (children.first as TextSpan).style == style) {
+    if (children.length == 1 && children.first is TextSpan && (children.first as TextSpan).style == null) {
       return TextSpan(style: style, text: (children.first as TextSpan).text);
     }
     return TextSpan(style: style, children: children);

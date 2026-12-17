@@ -13,7 +13,9 @@ import '../../core/attachments/attachment_utils.dart';
 import '../../core/attachments/clipboard_bridge.dart';
 import '../../core/providers.dart';
 import '../../core/tasks/note_attachments.dart';
+import '../../core/tasks/note_formatting.dart';
 import '../../core/tasks/note_links.dart';
+import '../../core/tasks/note_markdown.dart';
 import 'attachment_actions.dart';
 import 'attachments_section.dart';
 import 'note_attachment_image.dart';
@@ -300,10 +302,15 @@ class _TaskNotesFieldState extends ConsumerState<TaskNotesField> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     if (_editing) {
-      return Actions(
+      return Shortcuts(
+        shortcuts: <ShortcutActivator, Intent>{
+          if (_isNotesController()) ...kNoteFormatShortcuts,
+        },
+        child: Actions(
         actions: <Type, Action<Intent>>{
           PasteTextIntent: _NotesPasteAction(this),
           if (_isNotesController()) CopySelectionTextIntent: _NotesCopyAction(this),
+          if (_isNotesController()) _ToggleFormatIntent: _NotesFormatAction(this),
         },
         child: TextField(
           key: const Key('taskNotesField'),
@@ -328,6 +335,7 @@ class _TaskNotesFieldState extends ConsumerState<TaskNotesField> {
             alignLabelWithHint: true,
           ),
         ),
+      ),
       );
     }
     return InkWell(
@@ -342,6 +350,8 @@ class _TaskNotesFieldState extends ConsumerState<TaskNotesField> {
             child: MarkdownBody(
               data: _notesMarkdown,
               styleSheet: MarkdownStyleSheet.fromTheme(theme),
+              extensionSet: noteMarkdownExtensionSet,
+              builders: noteMarkdownBuilders,
               onTapLink: (text, href, title) => _open(href),
               imageBuilder: (uri, title, alt) {
                 final attachmentId = noteAttachmentId(uri);
@@ -394,6 +404,38 @@ class _NotesCopyAction extends ContextAction<CopySelectionTextIntent> {
   @override
   Object? invoke(CopySelectionTextIntent intent, [BuildContext? context]) {
     state._copySelection(intent.collapseSelection);
+    return null;
+  }
+}
+
+/// The desktop shortcuts that toggle character formatting in the notes, shown in the editor where they are used.
+const kNoteFormatShortcuts = <ShortcutActivator, Intent>{
+  SingleActivator(LogicalKeyboardKey.keyB, control: true): _ToggleFormatIntent(NoteFormat.bold),
+  SingleActivator(LogicalKeyboardKey.keyI, control: true): _ToggleFormatIntent(NoteFormat.italic),
+  SingleActivator(LogicalKeyboardKey.keyU, control: true): _ToggleFormatIntent(NoteFormat.underline),
+  SingleActivator(LogicalKeyboardKey.keyX, control: true, shift: true): _ToggleFormatIntent(NoteFormat.strikethrough),
+  SingleActivator(LogicalKeyboardKey.keyE, control: true): _ToggleFormatIntent(NoteFormat.code),
+};
+
+class _ToggleFormatIntent extends Intent {
+  const _ToggleFormatIntent(this.format);
+
+  final NoteFormat format;
+}
+
+/// Ctrl+B / Ctrl+I / Ctrl+U / Ctrl+Shift+X / Ctrl+E in the notes: wraps or unwraps the selection in Markdown.
+class _NotesFormatAction extends Action<_ToggleFormatIntent> {
+  _NotesFormatAction(this.state);
+
+  final _TaskNotesFieldState state;
+
+  @override
+  bool get isActionEnabled => state._focus.hasFocus;
+
+  @override
+  Object? invoke(_ToggleFormatIntent intent) {
+    final controller = state.widget.controller;
+    if (controller is TaskNotesController) controller.toggleFormat(intent.format);
     return null;
   }
 }
