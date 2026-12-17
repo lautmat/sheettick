@@ -260,7 +260,7 @@ class _TaskDetailScreenState extends ConsumerState<TaskDetailScreen> {
             borderRadius: BorderRadius.circular(10),
             border: Border.all(color: scheme.outlineVariant),
           ),
-          child: TaskNotesField(controller: _notes),
+          child: TaskNotesField(controller: _notes, taskId: _id),
         ),
       ],
     );

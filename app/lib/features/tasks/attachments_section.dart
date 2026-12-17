@@ -4,24 +4,15 @@ import 'package:drift/drift.dart' hide Column;
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:uuid/uuid.dart';
 
-import '../../core/attachments/attachment_cache.dart';
+import '../../core/attachments/attachment_input.dart';
 import '../../core/attachments/attachment_opener.dart';
 import '../../core/attachments/attachment_sync.dart';
 import '../../core/attachments/attachment_utils.dart';
 import '../../core/db/database.dart';
 import '../../core/providers.dart';
 import '../common/undo.dart';
-
-/// A file chosen from the platform file picker before it is saved into [AttachmentCache].
-typedef PickedAttachment = ({
-  String name,
-  String? path,
-  Uint8List? bytes,
-  Stream<List<int>> Function()? openStream,
-  int size,
-});
+import 'attachment_actions.dart';
 
 /// Opens the platform file picker to choose one or more attachments. Overridable in widget tests.
 final pickAttachmentFilesProvider = Provider<Future<List<PickedAttachment>> Function()>((ref) {
@@ -52,6 +43,13 @@ final taskAttachmentsProvider = StreamProvider.family<List<Attachment>, String>(
     ..where((a) => a.taskId.equals(taskId) & a.deleted.equals(false))
     ..orderBy([(a) => OrderingTerm.asc(a.createdAt)]);
   return query.watch();
+});
+
+/// One live attachment by id (for note links that point at an attachment), or null when it is gone.
+final attachmentByIdProvider = StreamProvider.family<Attachment?, String>((ref, attachmentId) {
+  final db = ref.watch(appDatabaseProvider);
+  final query = db.select(db.attachments)..where((a) => a.id.equals(attachmentId) & a.deleted.equals(false));
+  return query.watchSingleOrNull();
 });
 
 /// Attachments section on [TaskDetailScreen]: lets users attach images, PDFs, or arbitrary files stored in Google
@@ -122,41 +120,15 @@ class _AttachmentsSectionState extends ConsumerState<AttachmentsSection> {
     try {
       final picked = await ref.read(pickAttachmentFilesProvider)();
       if (picked.isEmpty) return;
-
+      final added = await addAttachments(ref, taskId: widget.task.id, picked: picked);
+      if (!mounted || added.isEmpty) return;
       final cache = await ref.read(attachmentCacheProvider.future);
-      for (final file in picked) {
-        final name = sanitizeAttachmentName(file.name);
-        final id = const Uuid().v4();
-        File? stored;
-        if (file.path != null && file.path!.isNotEmpty) {
-          stored = await cache.saveFromPath(id, name, file.path!);
-        } else if (file.openStream != null) {
-          stored = await cache.writeFromStream(id, name, file.openStream!());
-        } else if (file.bytes != null) {
-          stored = await cache.saveBytes(id, name, file.bytes!);
-        }
-        if (stored == null) continue;
-
-        final size = await stored.length();
-        final mime = inferMimeType(name);
-        await changeWithUndo<String>(
-          ref,
-          'Attachment added',
-          const [],
-          (writer) => writer.insert('attachments', {
-            'id': id,
-            'task_id': widget.task.id,
-            'drive_file_id': '',
-            'name': name,
-            'mime': mime,
-            'size': size > 0 ? size : file.size,
-          }),
-          created: (insertedId) => [(tab: 'attachments', id: insertedId)],
-        );
-        if (mounted) {
-          setState(() => _cachedFiles[id] = stored!);
-        }
+      final next = <String, File>{};
+      for (final a in added) {
+        final file = await cache.findCached(a.id, preferredName: a.name);
+        if (file != null) next[a.id] = file;
       }
+      if (mounted && next.isNotEmpty) setState(() => _cachedFiles.addAll(next));
     } catch (e) {
       if (mounted) _showError('Could not attach file: $e');
     } finally {

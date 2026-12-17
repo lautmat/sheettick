@@ -40,6 +40,26 @@ String inferMimeType(String filename) {
   return _mimeByExtension[ext] ?? kDefaultAttachmentMime;
 }
 
+const _extensionByMime = <String, String>{
+  'image/png': '.png',
+  'image/jpeg': '.jpg',
+  'image/jpg': '.jpg',
+  'image/gif': '.gif',
+  'image/webp': '.webp',
+  'image/bmp': '.bmp',
+  'image/heic': '.heic',
+  'image/heif': '.heif',
+  'image/svg+xml': '.svg',
+  'application/pdf': '.pdf',
+};
+
+/// Gives [name] an extension for [mime] when it has none, so `inferMimeType` recognizes the file later.
+String withMimeExtension(String name, String? mime) {
+  final ext = _extensionByMime[(mime ?? '').toLowerCase()];
+  if (ext == null) return name;
+  return p.extension(name).isEmpty ? '$name$ext' : name;
+}
+
 /// Cleans a user-supplied filename so it can be written safely inside an attachment directory.
 String sanitizeAttachmentName(String rawName) {
   final base = rawName.split(RegExp(r'[/\\]')).last.trim();

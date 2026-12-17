@@ -58,6 +58,7 @@ dependencies:
   path_provider: ^2.1.6
   file_picker: ^13.4.1
   sentry: ^10.7.0
+  image: ^4.13.1
 dev_dependencies:
   flutter_test:
     sdk: flutter

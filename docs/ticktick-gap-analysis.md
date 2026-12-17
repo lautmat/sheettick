@@ -28,7 +28,7 @@ countdowns, focus sessions or connected calendars.
 | Task defaults (list, date, reminder) | Planned | #70; new tasks already default to today |
 | Won't Do | Done | |
 | Task templates | Planned | P3 |
-| Attachments (images, files) | Planned | P3, through Drive |
+| Attachments (images, files) | Done | P3, through Drive. Paste images/files straight into the notes (Ctrl+V, toolbar Paste, Android clipboard) or use Attach file |
 | Comments / activity log on a task | **Not planned** | Single user: low value |
 | Note-type tasks (`kind = NOTE`) | Partial | In the schema, no UI |
 | Convert a task to a subtask or back by drag | **Not planned** | Indent and Outdent in the menu do it |

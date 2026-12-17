@@ -149,6 +149,9 @@ Geofence reminders (later phase; tab created from schema v1 so no migration is n
 
 ### `attachments`
 `id`, `task_id`, `drive_file_id`, `name`, `mime`, `size`, + sync columns. Files live in a Drive folder `SheetTick Attachments`.
+Notes can embed an attachment as standard Markdown: `![name](attachment:<attachment id>)` for an image shown inline, or
+`[name](attachment:<attachment id>)` for a file link. The attachment is an ordinary row of this tab; a duplicated task
+points its own note references at its own copied rows.
 
 ### `capture`
 Append-only inbox for external integrations (Apps Script, Home Assistant, Google Forms, AI connectors; see [capture.md](capture.md)). No sync columns.

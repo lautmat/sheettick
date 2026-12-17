@@ -2,14 +2,22 @@ package com.lmathieu.sheettick
 
 import android.app.Activity
 import android.content.ActivityNotFoundException
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.provider.OpenableColumns
 import android.speech.RecognizerIntent
 import androidx.core.content.FileProvider
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
+import java.util.UUID
+import java.util.concurrent.Executors
 
 class MainActivity : FlutterActivity() {
   private var shareChannel: MethodChannel? = null
@@ -17,6 +25,8 @@ class MainActivity : FlutterActivity() {
   private var pendingShare: Map<String, String>? = null
   private var pendingAction: Map<String, String?>? = null
   private var pendingSpeechResult: MethodChannel.Result? = null
+  private val clipboardExecutor = Executors.newSingleThreadExecutor()
+  private val mainHandler = Handler(Looper.getMainLooper())
 
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
@@ -84,6 +94,128 @@ class MainActivity : FlutterActivity() {
       } else {
         result.notImplemented()
       }
+    }
+
+    MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CLIPBOARD_CHANNEL).setMethodCallHandler { call, result ->
+      if (call.method == "readClipboard") {
+        readClipboard(result)
+      } else {
+        result.notImplemented()
+      }
+    }
+  }
+
+  /// Reads copied files/URIs, literal text and images from the clipboard for pasting into task notes.
+  ///
+  /// Content URIs are copied into this app's cache so Dart can read them after the clipboard grant is gone; files come
+  /// back as {name, path, mime}, images as imageBytes/imageName, and literal text as text.
+  private fun readClipboard(result: MethodChannel.Result) {
+    val manager = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+    val clip = manager?.primaryClip
+    if (clip == null || clip.itemCount == 0) {
+      result.success(mapOf("files" to emptyList<Map<String, String>>(), "text" to ""))
+      return
+    }
+    val items = mutableListOf<Map<String, Any?>>()
+    for (i in 0 until clip.itemCount) {
+      items.add(
+        mapOf(
+          "uri" to clip.getItemAt(i).uri?.toString(),
+          "text" to clip.getItemAt(i).text?.toString(),
+          "mime" to clip.getItemAt(i).intent?.type,
+        )
+      )
+    }
+    val description = if (clip.description.mimeTypeCount > 0) clip.description.getMimeType(0) else null
+    clipboardExecutor.execute {
+      pruneOldPasteFiles()
+      val files = mutableListOf<Map<String, Any?>>()
+      val textParts = mutableListOf<String>()
+      try {
+        for (item in items) {
+          val uri = (item["uri"] as? String)?.let { Uri.parse(it) }
+          val plain = (item["text"] as? String)?.trim().orEmpty()
+          if (uri != null) {
+            val copied = copyClipboardUri(uri, item["mime"] as? String ?: description)
+            if (copied != null) {
+              files.add(copied)
+              continue
+            }
+          }
+          if (plain.isNotEmpty()) textParts.add(plain)
+        }
+      } catch (_: Exception) {
+        // Keep whatever was read before the failure (e.g. a revoked content grant).
+      }
+      val payload = mutableMapOf<String, Any?>(
+        "files" to files,
+        "text" to textParts.joinToString("\n"),
+      )
+      mainHandler.post { result.success(payload) }
+    }
+  }
+
+  /// Deletes paste temp files left by earlier pastes (the attachment cache keeps its own copy). Keep recent ones: a
+  /// copy from the previous paste may still be in flight when the next one starts.
+  private fun pruneOldPasteFiles() {
+    val cutoff = System.currentTimeMillis() - 60 * 60 * 1000L
+    File(cacheDir, "paste").listFiles()?.filter { it.isFile && it.lastModified() < cutoff }?.forEach { it.delete() }
+  }
+
+  /// Copies the content behind [uri] into cacheDir/paste and returns {name, path, mime}, or null if it cannot be read.
+  private fun copyClipboardUri(uri: Uri, hintMime: String?): Map<String, Any?>? {
+    if (uri.scheme != "content" && uri.scheme != "file") return null
+    val resolver = contentResolver
+    var target: File? = null
+    return try {
+      var mime = hintMime?.takeIf { it.isNotBlank() && it != "*/*" } ?: resolver.getType(uri)
+      var name = displayNameFor(uri)
+      val isImage = mime?.startsWith("image/") == true
+      if (name.isNullOrBlank()) {
+        val ext = mime?.substringAfter('/', "")?.takeIf { it.isNotBlank() }?.let { ".$it" } ?: ""
+        name = (if (isImage) "pasted-image" else "pasted-file") + ext
+      }
+      val dir = File(cacheDir, "paste").apply { mkdirs() }
+      val file = File(dir, "${UUID.randomUUID()}_${name.replace(Regex("[/\\\\]"), "_")}")
+      target = file
+      val input = if (uri.scheme == "file") File(uri.path!!).inputStream() else resolver.openInputStream(uri)
+      if (input == null) return null
+      input.use { src -> file.outputStream().use { dst -> src.copyTo(dst) } }
+      if (mime.isNullOrBlank()) mime = guessMimeFromName(name)
+      mapOf("name" to name, "path" to file.absolutePath, "mime" to mime)
+    } catch (_: Exception) {
+      target?.delete()
+      null
+    }
+  }
+
+  private fun displayNameFor(uri: Uri): String? {
+    if (uri.scheme == "file") return uri.lastPathSegment
+    return try {
+      contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+        if (cursor.moveToFirst()) {
+          val index = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+          if (index >= 0) cursor.getString(index) else null
+        } else {
+          null
+        }
+      }
+    } catch (_: Exception) {
+      null
+    }
+  }
+
+  private fun guessMimeFromName(name: String): String {
+    val ext = name.substringAfterLast('.', "").lowercase()
+    return when (ext) {
+      "png" -> "image/png"
+      "jpg", "jpeg" -> "image/jpeg"
+      "gif" -> "image/gif"
+      "webp" -> "image/webp"
+      "bmp" -> "image/bmp"
+      "pdf" -> "application/pdf"
+      "txt" -> "text/plain"
+      else -> "application/octet-stream"
     }
   }
 
@@ -174,6 +306,7 @@ class MainActivity : FlutterActivity() {
     private const val SHARE_CHANNEL = "com.lmathieu.sheettick/share"
     private const val FILES_CHANNEL = "com.lmathieu.sheettick/files"
     private const val ANDROID_WIDGETS_CHANNEL = "com.lmathieu.sheettick/android_widgets"
+    private const val CLIPBOARD_CHANNEL = "com.lmathieu.sheettick/clipboard"
     private const val REQ_SPEECH = 4102
 
     const val ACTION_QUICK_ADD = "com.lmathieu.sheettick.ACTION_QUICK_ADD"

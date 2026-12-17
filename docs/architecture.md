@@ -67,3 +67,7 @@ does not hold.
     the tray.
 - **Android**: `SCHEDULE_EXACT_ALARM`/`USE_EXACT_ALARM` + `POST_NOTIFICATIONS`; ask to ignore battery optimization;
   home-screen widgets via `home_widget`; share target and `PROCESS_TEXT` intent filter.
+- **Clipboard paste into notes** (both platforms): the notes field intercepts Paste and asks the host app over
+  `com.lmathieu.sheettick/clipboard` for copied files (`CF_HDROP` on Windows, content URIs copied to the cache on
+  Android), text and images (PNG clipboard format or `CF_DIB`, re-encoded to PNG by `core/attachments/clipboard_bridge.dart`).
+  Pasted files and images are ordinary attachments, synced to Drive like attached ones.

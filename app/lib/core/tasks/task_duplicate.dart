@@ -1,3 +1,5 @@
+import 'package:uuid/uuid.dart';
+
 import '../sync/local_writer.dart';
 import '../sync/record.dart';
 import '../undo/undo.dart';
@@ -7,6 +9,11 @@ import 'task_status.dart';
 /// The columns a copy does not take over: its own id and bookkeeping (the writer sets them), and what says the original
 /// was done or pinned.
 const _notCopied = {'id', 'created_at', 'updated_at', 'version', 'device', 'deleted', 'completed_at', 'pinned_at'};
+
+final _attachmentRef = RegExp(r'(\]\(attachment:)([^)\s]+)(\))');
+
+String _remapAttachmentRefs(String content, Map<String, String> remapped) =>
+    content.replaceAllMapped(_attachmentRef, (m) => '${m[1]}${remapped[m[2]] ?? m[2]}${m[3]}');
 
 Fields _copyOf(Fields fields) => {
   for (final e in fields.entries)
@@ -56,13 +63,28 @@ Future<List<RowRef>> duplicateTask(LocalWriter writer, String taskId) {
     Future<String> copy(Fields source, {required String? parentId, required num order}) async {
       final sourceId = source['id'] as String;
       copied.add(sourceId);
-      final id = await writer.insert('tasks', {
-        ..._copyOf(source),
+      final id = const Uuid().v4();
+      final ownAttachments = attachments.where((a) => a['task_id'] == sourceId).toList();
+      final remapped = {for (final att in ownAttachments) att['id'] as String: const Uuid().v4()};
+      final fields = _copyOf(source);
+      final content = fields['content'];
+      if (content is String && remapped.isNotEmpty) {
+        // Inline image/file references in the notes point at attachment ids: point the copy's at its own.
+        fields['content'] = _remapAttachmentRefs(content, remapped);
+      }
+      await writer.insert('tasks', {
+        ...fields,
+        'id': id,
         'parent_id': parentId,
         'sort_order': order.toDouble(),
         'status': TaskStatus.open.value,
       });
       made.add((tab: 'tasks', id: id));
+      for (final att in ownAttachments) {
+        final attId = remapped[att['id'] as String]!;
+        await writer.insert('attachments', {..._copyOf(att), 'id': attId, 'task_id': id});
+        made.add((tab: 'attachments', id: attId));
+      }
       final own = _inOrder(items.where((i) => i['task_id'] == sourceId));
       for (var i = 0; i < own.length; i++) {
         final itemId = await writer.insert('checklist', {
@@ -72,13 +94,6 @@ Future<List<RowRef>> duplicateTask(LocalWriter writer, String taskId) {
           'status': TaskStatus.open.value,
         });
         made.add((tab: 'checklist', id: itemId));
-      }
-      for (final att in attachments.where((a) => a['task_id'] == sourceId)) {
-        final attId = await writer.insert('attachments', {
-          ..._copyOf(att),
-          'task_id': id,
-        });
-        made.add((tab: 'attachments', id: attId));
       }
       final children = _inOrder(
         tasks.values.where(

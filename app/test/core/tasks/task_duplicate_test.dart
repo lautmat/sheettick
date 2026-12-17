@@ -111,6 +111,29 @@ void main() {
     expect(shownBefore, hasLength(3));
   });
 
+  test('attachment references in the notes point at the copy\'s own attachments', () async {
+    final id = await add('Note', {'content': 'Before ![shot](attachment:att-1) after'});
+    final attId = await writer.insert('attachments', {
+      'id': 'att-1',
+      'task_id': id,
+      'drive_file_id': 'drv-1',
+      'name': 'shot.png',
+      'mime': 'image/png',
+      'size': 10,
+    });
+    expect(attId, 'att-1');
+
+    final made = await duplicateTask(writer, id);
+    final copyId = made.first.id;
+    final copiedAtt = made.singleWhere((r) => r.tab == 'attachments');
+    expect(copiedAtt.id, isNot('att-1'));
+    expect((await get(copyId)).content, 'Before ![shot](attachment:${copiedAtt.id}) after');
+    expect((await get(id)).content, 'Before ![shot](attachment:att-1) after', reason: 'the original is untouched');
+    final rows = await db.select(db.attachments).get();
+    expect(rows.where((a) => a.id == copiedAtt.id).single.taskId, copyId);
+    expect(rows.where((a) => a.id == 'att-1').single.taskId, id);
+  });
+
   test('one Undo removes everything the copy made and puts the order back', () async {
     final x = await add('X');
     final y = await add('Y');

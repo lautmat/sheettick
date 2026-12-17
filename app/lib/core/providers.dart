@@ -10,6 +10,7 @@ import 'package:path_provider/path_provider.dart';
 
 import 'attachments/attachment_cache.dart';
 import 'attachments/attachment_drive_backend.dart';
+import 'attachments/clipboard_bridge.dart';
 import 'auth/auth_controller.dart';
 import 'db/database.dart';
 import 'reminders/reminder_scheduler.dart';
@@ -81,6 +82,9 @@ final attachmentDriveProvider = Provider<AttachmentDriveBackend?>((ref) {
   if (session == null) return null;
   return ref.watch(attachmentDriveFactoryProvider)(session.client);
 });
+
+/// Reads copied files, text and images from the system clipboard on Windows and Android. Overridable in tests.
+final clipboardReaderProvider = Provider<ClipboardReader>((ref) => MethodChannelClipboardReader());
 
 /// On-disk cache directory for task attachments. Tests may override this with a temp directory.
 final attachmentCacheProvider = FutureProvider<AttachmentCache>((ref) async {

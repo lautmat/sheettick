@@ -1,34 +1,64 @@
+import 'dart:async';
+
+import 'package:drift/drift.dart' hide Column;
 import 'package:flutter/material.dart';
 import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../core/attachments/attachment_input.dart';
+import '../../core/attachments/attachment_sync.dart';
+import '../../core/attachments/attachment_utils.dart';
+import '../../core/attachments/clipboard_bridge.dart';
+import '../../core/providers.dart';
 import '../../core/tasks/note_links.dart';
+import 'attachment_actions.dart';
+import 'attachments_section.dart';
+import 'note_attachment_image.dart';
 
 /// Opens [uri] in the browser or the mail app.
 typedef LinkOpener = Future<bool> Function(Uri uri);
 
 Future<bool> _openExternally(Uri uri) => launchUrl(uri, mode: LaunchMode.externalApplication);
 
-/// A task's notes: rendered Markdown (headings, lists, links, bold, code) while they are not being edited, the raw text in
-/// a field while they are. Tapping the rendered notes starts editing; leaving the field (tapping elsewhere) shows the
-/// rendered notes again. Empty notes show the field straight away. [controller] always holds the raw Markdown, which is
-/// what is saved to the Sheet.
+/// Markdown link to an attachment (image or file) stored for the task: `![alt](attachment:<id>)` or `[name](attachment:<id>)`.
+String noteAttachmentImageMarkdown(String attachmentId, String name) =>
+    '![${_escapeMarkdownLabel(name)}](attachment:$attachmentId)';
+
+String noteAttachmentFileMarkdown(String attachmentId, String name) =>
+    '[${_escapeMarkdownLabel(name)}](attachment:$attachmentId)';
+
+String _escapeMarkdownLabel(String text) => text.replaceAll(r'\', r'\\').replaceAll('[', r'\[').replaceAll(']', r'\]').replaceAll('\n', ' ');
+
+/// A task's notes: rendered Markdown (headings, lists, links, bold, code, pasted images) while they are not being
+/// edited, the raw text in a field while they are. Tapping the rendered notes starts editing; leaving the field
+/// (tapping elsewhere) shows the rendered notes again. Empty notes show the field straight away. [controller] always
+/// holds the raw Markdown, which is what is saved to the Sheet.
 ///
-/// Only web and mail links open (see [safeNoteLink]), and images are not fetched: a note comes from the Sheet, so what is
-/// in it is not trusted to load anything. An image shows its description instead.
-class TaskNotesField extends StatefulWidget {
-  const TaskNotesField({super.key, required this.controller, this.openLink = _openExternally});
+/// Only web and mail links open (see [safeNoteLink]), and remote images are not fetched: a note comes from the
+/// Sheet, so what is in it is not trusted to load anything. An image shows its description instead. Images pasted into
+/// the notes are different: they are the task's own attachments (`attachment:<id>`), stored locally and in Drive, and
+/// are shown from the local cache.
+///
+/// Pasting into the field (Ctrl+V, the long-press Paste button, or the keyboard's image insertion) also takes images
+/// and copied files from the system clipboard: they are attached to the task and an `attachment:` Markdown reference is
+/// inserted at the caret. Plain text pastes as text.
+class TaskNotesField extends ConsumerStatefulWidget {
+  const TaskNotesField({super.key, required this.controller, this.taskId = '', this.openLink = _openExternally});
 
   final TextEditingController controller;
+
+  /// The task the notes belong to; pasted images and files become its attachments.
+  final String taskId;
 
   /// How a link is opened; replaced in tests.
   final LinkOpener openLink;
 
   @override
-  State<TaskNotesField> createState() => _TaskNotesFieldState();
+  ConsumerState<TaskNotesField> createState() => _TaskNotesFieldState();
 }
 
-class _TaskNotesFieldState extends State<TaskNotesField> {
+class _TaskNotesFieldState extends ConsumerState<TaskNotesField> {
   final _focus = FocusNode();
   late bool _editing = widget.controller.text.trim().isEmpty;
 
@@ -59,8 +89,15 @@ class _TaskNotesFieldState extends State<TaskNotesField> {
   }
 
   Future<void> _open(String? href) async {
-    final uri = safeNoteLink(href);
     final messenger = ScaffoldMessenger.maybeOf(context);
+    final raw = (href ?? '').trim();
+    final attachmentUri = Uri.tryParse(raw);
+    final attachmentId = attachmentUri == null ? null : noteAttachmentId(attachmentUri);
+    if (attachmentId != null) {
+      await _openAttachment(attachmentId);
+      return;
+    }
+    final uri = safeNoteLink(href);
     if (uri == null) {
       messenger?.showSnackBar(const SnackBar(content: Text('This link cannot be opened.')));
       return;
@@ -74,21 +111,178 @@ class _TaskNotesFieldState extends State<TaskNotesField> {
     if (!opened) messenger?.showSnackBar(const SnackBar(content: Text('Could not open the link.')));
   }
 
+  Future<void> _openAttachment(String attachmentId) async {
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    if (widget.taskId.isEmpty) return;
+    final db = ref.read(appDatabaseProvider);
+    final row = await (db.select(db.attachments)
+          ..where((a) => a.id.equals(attachmentId) & a.deleted.equals(false)))
+        .getSingleOrNull();
+    if (row == null) {
+      messenger?.showSnackBar(const SnackBar(content: Text('This attachment is no longer available.')));
+      return;
+    }
+    try {
+      final cache = await ref.read(attachmentCacheProvider.future);
+      var file = await cache.findCached(row.id, preferredName: row.name);
+      if (file == null && row.driveFileId.isNotEmpty) {
+        final drive = ref.read(attachmentDriveProvider);
+        if (drive != null) {
+          file = await ensureAttachmentDownloaded(
+            attachmentId: row.id,
+            driveFileId: row.driveFileId,
+            name: row.name,
+            drive: drive,
+            cache: cache,
+          );
+        }
+      }
+      if (file == null) {
+        messenger?.showSnackBar(SnackBar(content: Text('Could not open ${row.name}.')));
+        return;
+      }
+      if (isImageAttachment(row.mime, row.name)) {
+        // Images pasted inline are shown right in the notes; tapping one re-opens the note editor.
+        _startEditing();
+        return;
+      }
+      await ref.read(openAttachmentFileProvider)(file.path, mimeType: row.mime);
+    } catch (e) {
+      messenger?.showSnackBar(SnackBar(content: Text('Could not open ${row.name}: $e')));
+    }
+  }
+
+  /// Handles a paste: copied files, then literal text, then an image. [pasteText] is the editor's own text paste.
+  Future<void> _pasteInto({required Future<void> Function() pasteText}) async {
+    ClipboardContent content;
+    try {
+      content = await ref.read(clipboardReaderProvider).read();
+    } catch (_) {
+      content = const ClipboardContent();
+    }
+    if (!mounted) return;
+    if (content.files.isNotEmpty) {
+      await _attachAndInsert(content.files);
+      return;
+    }
+    final text = content.text;
+    final looksLikeUri = text.trimLeft().startsWith('content://') || text.trimLeft().startsWith('file://');
+    if (text.trim().isNotEmpty && !looksLikeUri) {
+      await pasteText();
+      return;
+    }
+    final image = content.image;
+    if (image != null) {
+      await _attachAndInsert([image]);
+      return;
+    }
+    await pasteText();
+  }
+
+  Future<void> _attachAndInsert(List<PickedAttachment> picked) async {
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    if (widget.taskId.isEmpty) return;
+    try {
+      final added = await addAttachments(ref, taskId: widget.taskId, picked: picked);
+      if (!mounted || added.isEmpty) {
+        if (mounted && added.isEmpty) {
+          messenger?.showSnackBar(const SnackBar(content: Text('Could not paste from the clipboard.')));
+        }
+        return;
+      }
+      final refs = [
+        for (final a in added)
+          if (isImageAttachment(a.mime, a.name))
+            noteAttachmentImageMarkdown(a.id, a.name)
+          else
+            noteAttachmentFileMarkdown(a.id, a.name),
+      ].join('\n');
+      _insertAtSelection(refs);
+    } catch (e) {
+      if (mounted) messenger?.showSnackBar(SnackBar(content: Text('Could not paste from the clipboard: $e')));
+    }
+  }
+
+  void _insertAtSelection(String snippet) {
+    final value = widget.controller.value;
+    final text = value.text;
+    final selection = value.selection.isValid ? value.selection : TextSelection.collapsed(offset: text.length);
+    final start = selection.start.clamp(0, text.length);
+    final end = selection.end.clamp(start, text.length);
+    final next = text.replaceRange(start, end, snippet);
+    widget.controller.value = TextEditingValue(
+      text: next,
+      selection: TextSelection.collapsed(offset: start + snippet.length),
+    );
+  }
+
+  Future<void> _onContentInserted(KeyboardInsertedContent content) async {
+    final data = content.data;
+    if (data == null || data.isEmpty) return;
+    final mime = content.mimeType.toLowerCase();
+    final ext = switch (mime) {
+      'image/png' => '.png',
+      'image/jpeg' || 'image/jpg' => '.jpg',
+      'image/gif' => '.gif',
+      'image/webp' => '.webp',
+      'image/bmp' => '.bmp',
+      'image/tiff' => '.tiff',
+      _ => '',
+    };
+    await _attachAndInsert([
+      (name: 'pasted-image$ext', path: null, bytes: data, openStream: null, size: data.length),
+    ]);
+  }
+
+  Widget _buildContextMenu(BuildContext context, EditableTextState editableTextState) {
+    final items = List<ContextMenuButtonItem>.of(editableTextState.contextMenuButtonItems);
+    void paste() {
+      unawaited(_pasteInto(pasteText: () => editableTextState.pasteText(SelectionChangedCause.toolbar)));
+    }
+
+    final pasteItem = ContextMenuButtonItem(onPressed: paste, type: ContextMenuButtonType.paste);
+    final index = items.indexWhere((i) => i.type == ContextMenuButtonType.paste);
+    if (index >= 0) {
+      items[index] = pasteItem;
+    } else {
+      var insertAt = 0;
+      for (var i = 0; i < items.length; i++) {
+        if (items[i].type == ContextMenuButtonType.cut || items[i].type == ContextMenuButtonType.copy) insertAt = i + 1;
+      }
+      items.insert(insertAt, pasteItem);
+    }
+    return AdaptiveTextSelectionToolbar.buttonItems(
+      anchors: editableTextState.contextMenuAnchors,
+      buttonItems: items,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     if (_editing) {
-      return TextField(
-        key: const Key('taskNotesField'),
-        controller: widget.controller,
-        focusNode: _focus,
-        minLines: 6,
-        maxLines: null,
-        keyboardType: TextInputType.multiline,
-        onTapOutside: (_) => _focus.unfocus(),
-        decoration: const InputDecoration(
-          hintText: 'Notes (Markdown)',
-          border: InputBorder.none,
-          alignLabelWithHint: true,
+      return Actions(
+        actions: <Type, Action<Intent>>{
+          PasteTextIntent: _NotesPasteAction(this),
+        },
+        child: TextField(
+          key: const Key('taskNotesField'),
+          controller: widget.controller,
+          focusNode: _focus,
+          minLines: 6,
+          maxLines: null,
+          keyboardType: TextInputType.multiline,
+          onTapOutside: (_) => _focus.unfocus(),
+          contextMenuBuilder: _buildContextMenu,
+          contentInsertionConfiguration: ContentInsertionConfiguration(
+            onContentInserted: (content) {
+              unawaited(_onContentInserted(content));
+            },
+          ),
+          decoration: const InputDecoration(
+            hintText: 'Notes (Markdown)',
+            border: InputBorder.none,
+            alignLabelWithHint: true,
+          ),
         ),
       );
     }
@@ -106,14 +300,44 @@ class _TaskNotesFieldState extends State<TaskNotesField> {
               data: widget.controller.text,
               styleSheet: MarkdownStyleSheet.fromTheme(theme),
               onTapLink: (text, href, title) => _open(href),
-              imageBuilder: (uri, title, alt) => Text(
-                (alt ?? '').isEmpty ? '[image]' : '[image: $alt]',
-                style: TextStyle(color: theme.colorScheme.onSurfaceVariant, fontStyle: FontStyle.italic),
-              ),
+              imageBuilder: (uri, title, alt) {
+                final attachmentId = noteAttachmentId(uri);
+                if (attachmentId != null) {
+                  return NoteAttachmentImage(
+                    key: ValueKey('noteAttachmentImage-$attachmentId'),
+                    attachmentId: attachmentId,
+                    alt: alt,
+                  );
+                }
+                return Text(
+                  (alt ?? '').isEmpty ? '[image]' : '[image: $alt]',
+                  style: TextStyle(color: theme.colorScheme.onSurfaceVariant, fontStyle: FontStyle.italic),
+                );
+              },
             ),
           ),
         ),
       ),
     );
+  }
+}
+
+/// Ctrl+V (or the toolbar's Paste) in the notes: takes copied files and images as well as text.
+class _NotesPasteAction extends ContextAction<PasteTextIntent> {
+  _NotesPasteAction(this.state);
+
+  final _TaskNotesFieldState state;
+
+  @override
+  Object? invoke(PasteTextIntent intent, [BuildContext? context]) {
+    final fallback = callingAction;
+    unawaited(
+      state._pasteInto(
+        pasteText: () async {
+          if (fallback != null) fallback.invoke(intent);
+        },
+      ),
+    );
+    return null;
   }
 }
