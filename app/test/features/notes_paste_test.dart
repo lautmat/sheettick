@@ -247,6 +247,24 @@ void main() {
     await unmount(tester);
   });
 
+  testWidgets('the notes field grows to fit a tall inline image, so the text does not overlap it', (tester) async {
+    // A screenshot-sized image: at the 240 px preview width it is taller than the 6-line minimum of the field.
+    final big = Uint8List.fromList(img.encodePng(img.Image(width: 1240, height: 820, numChannels: 4)));
+    final clipboard = _FakeClipboard(
+      ClipboardContent(image: (name: 'pasted-image.png', path: null, bytes: big, openStream: null, size: big.length)),
+    );
+    await openTask(tester, clipboard);
+    await pasteWithCtrlV(tester);
+    final att = (await attachments()).single;
+    final field = tester.getRect(find.byKey(const Key('taskNotesField')));
+    final inline = tester.getRect(find.byKey(ValueKey('noteInlineAttachment-${att.id}')));
+    expect(inline.height, greaterThan(150));
+    expect(inline.bottom, lessThanOrEqualTo(field.bottom + 0.5), reason: 'the field grows to fit the image');
+    final editable = tester.getRect(find.descendant(of: find.byKey(const Key('taskNotesField')), matching: find.byType(EditableText)));
+    expect(editable.bottom, greaterThanOrEqualTo(inline.bottom - 1));
+    await unmount(tester);
+  });
+
   testWidgets('the inline preview stays inside the notes field, not over the Notes label', (tester) async {
     final clipboard = _FakeClipboard(
       ClipboardContent(image: (name: 'pasted-image.png', path: null, bytes: _samplePng, openStream: null, size: _samplePng.length)),

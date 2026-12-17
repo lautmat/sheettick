@@ -298,6 +298,7 @@ class _TaskNotesFieldState extends ConsumerState<TaskNotesField> {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     if (_editing) {
       return Actions(
         actions: <Type, Action<Intent>>{
@@ -311,6 +312,9 @@ class _TaskNotesFieldState extends ConsumerState<TaskNotesField> {
           minLines: 6,
           maxLines: null,
           keyboardType: TextInputType.multiline,
+          // Flutter's default strut forces every line to the text's height, which also caps an inline attachment preview
+          // (a WidgetSpan) to one line and lets the text overlap it. Without forceStrutHeight the field grows to fit.
+          strutStyle: StrutStyle.fromTextStyle(theme.textTheme.bodyLarge ?? const TextStyle(), forceStrutHeight: false),
           onTapOutside: (_) => _focus.unfocus(),
           contextMenuBuilder: _buildContextMenu,
           contentInsertionConfiguration: ContentInsertionConfiguration(
@@ -326,7 +330,6 @@ class _TaskNotesFieldState extends ConsumerState<TaskNotesField> {
         ),
       );
     }
-    final theme = Theme.of(context);
     return InkWell(
       key: const Key('taskNotesRendered'),
       onTap: _startEditing,
