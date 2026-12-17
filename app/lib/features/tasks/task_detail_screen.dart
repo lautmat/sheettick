@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/attachments/attachment_input.dart';
 import '../../core/db/database.dart';
 import '../../core/providers.dart';
 import '../../core/tasks/task_bulk.dart';
@@ -11,8 +12,10 @@ import '../../core/tasks/task_skip.dart';
 import '../../core/tasks/task_status.dart';
 import '../common/local_edit.dart';
 import '../common/undo.dart';
+import 'attachment_actions.dart';
 import 'attachments_section.dart';
 import 'checklist_section.dart';
+import 'drop_target.dart';
 import 'complete_task.dart';
 import 'notes_field.dart';
 import 'postpone_action.dart';
@@ -55,6 +58,9 @@ class _TaskDetailScreenState extends ConsumerState<TaskDetailScreen> {
   late final Future<void> Function() _flushHook = _saveEdits;
   TaskPaneFlush? _flush;
   Timer? _autosaveTimer;
+  final _notesFieldKey = GlobalKey<TaskNotesFieldState>();
+  late final DroppedFilesHandler _onFilesDropped = _attachDroppedFiles;
+  DropTargets? _dropTargets;
 
   @override
   void initState() {
@@ -66,6 +72,23 @@ class _TaskDetailScreenState extends ConsumerState<TaskDetailScreen> {
       flush.run = _flushHook;
       _flush = flush;
     }
+    final targets = ref.read(dropTargetsProvider);
+    _dropTargets = targets;
+    targets.register(_onFilesDropped);
+  }
+
+  /// Files dropped on the window while this task is open become attachments of it, referenced at the notes caret.
+  Future<void> _attachDroppedFiles(List<PickedAttachment> files) async {
+    final notes = _notesFieldKey.currentState;
+    if (notes != null && notes.mounted) {
+      // Show the notes editor so the inserted references are visible, then attach at the caret.
+      notes.startEditing();
+      TaskNotesField.attachDroppedFiles(notes, files);
+      return;
+    }
+    // The notes field is scrolled out of view and not built: attach the files without a note reference.
+    if (!mounted) return;
+    await addAttachments(ref, taskId: _id, picked: files);
   }
 
   void _scheduleAutosave() {
@@ -82,6 +105,7 @@ class _TaskDetailScreenState extends ConsumerState<TaskDetailScreen> {
     _notes.removeListener(_scheduleAutosave);
     // The pane that replaces this one has registered itself by now; only clear our own hook.
     if (_flush != null && identical(_flush!.run, _flushHook)) _flush!.run = null;
+    _dropTargets?.unregister(_onFilesDropped);
     _title.dispose();
     _notes.dispose();
     super.dispose();
@@ -261,7 +285,7 @@ class _TaskDetailScreenState extends ConsumerState<TaskDetailScreen> {
             borderRadius: BorderRadius.circular(10),
             border: Border.all(color: scheme.outlineVariant),
           ),
-          child: TaskNotesField(controller: _notes, taskId: _id),
+          child: TaskNotesField(key: _notesFieldKey, controller: _notes, taskId: _id),
         ),
       ],
     );

@@ -71,6 +71,9 @@ does not hold.
   `com.lmathieu.sheettick/clipboard` for copied files (`CF_HDROP` on Windows, content URIs copied to the cache on
   Android), text and images (PNG clipboard format or `CF_DIB`, re-encoded to PNG by `core/attachments/clipboard_bridge.dart`).
   Pasted files and images are ordinary attachments, synced to Drive like attached ones.
+- **Files dropped on the window** (Windows): the runner accepts `WM_DROPFILES` (a copy: the source keeps its files) and
+  pushes the paths to Dart over `com.lmathieu.sheettick/drop`; the open task page (`features/tasks/drop_target.dart`)
+  attaches them and inserts their references in the notes at the caret. With no task open, a snackbar says to open one.
 - **Attachment cache** (`<app support>/attachments/<id>/`): after a sync cycle the cache is pruned (`core/attachments/attachment_prune.dart`):
   folders of tombstoned attachments past a 24 h grace period (Undo lives seconds) and folders with no attachment row
   at all. Attachments of tasks in the Trash are kept, since restoring the task brings them back.

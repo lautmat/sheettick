@@ -3,6 +3,7 @@
 #include <optional>
 
 #include "clipboard_channel.h"
+#include "drop_files_channel.h"
 #include "flutter/generated_plugin_registrant.h"
 
 FlutterWindow::FlutterWindow(const flutter::DartProject& project)
@@ -28,6 +29,7 @@ bool FlutterWindow::OnCreate() {
   RegisterPlugins(flutter_controller_->engine());
   RegisterClipboardChannel(flutter_controller_->engine()->messenger());
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
+  RegisterDropFilesChannel(GetHandle(), flutter_controller_->engine()->messenger());
 
   flutter_controller_->engine()->SetNextFrameCallback([&]() {
     this->Show();
@@ -42,6 +44,7 @@ bool FlutterWindow::OnCreate() {
 }
 
 void FlutterWindow::OnDestroy() {
+  UnregisterDropFilesChannel(GetHandle());
   if (flutter_controller_) {
     flutter_controller_ = nullptr;
   }
@@ -53,6 +56,12 @@ LRESULT
 FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
                               WPARAM const wparam,
                               LPARAM const lparam) noexcept {
+  // Files dropped on the window from Explorer: recorded for the notes field to attach.
+  LRESULT drop_result = 0;
+  if (HandleDropFilesMessage(message, wparam, lparam, &drop_result)) {
+    return drop_result;
+  }
+
   // Give Flutter, including plugins, an opportunity to handle window messages.
   if (flutter_controller_) {
     std::optional<LRESULT> result =

@@ -11,6 +11,7 @@ import 'features/desktop/desktop_providers.dart';
 import 'features/inbox/inbox_screen.dart';
 import 'features/reminders/reminders_providers.dart';
 import 'features/share/share_providers.dart';
+import 'features/tasks/drop_target.dart';
 
 class SheetTickApp extends ConsumerStatefulWidget {
   const SheetTickApp({super.key});
@@ -56,6 +57,8 @@ class _SheetTickAppState extends ConsumerState<SheetTickApp> with WidgetsBinding
     ref.watch(shareBindingProvider);
     // Android home-screen widgets, Quick Settings tile, and deep-link actions.
     ref.watch(androidBindingProvider);
+    // Files dropped on the Windows window from Explorer.
+    ref.watch(dropFilesBindingProvider);
     final accent = ref.watch(accentChoiceProvider).value ?? AccentChoice.blue;
     return MaterialApp(
       navigatorKey: ref.watch(navigatorKeyProvider),

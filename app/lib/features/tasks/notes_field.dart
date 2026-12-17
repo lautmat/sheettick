@@ -44,6 +44,11 @@ Future<bool> _openExternally(Uri uri) => launchUrl(uri, mode: LaunchMode.externa
 class TaskNotesField extends ConsumerStatefulWidget {
   const TaskNotesField({super.key, required this.controller, this.taskId = '', this.openLink = _openExternally});
 
+  /// Attaches [files] to the task and inserts their references at the caret, as pasting them does. Used for files
+  /// dropped on the task page.
+  static void attachDroppedFiles(TaskNotesFieldState state, List<PickedAttachment> files) =>
+      unawaited(state._attachAndInsert(files, failureLabel: 'Could not attach the dropped files'));
+
   final TextEditingController controller;
 
   /// The task the notes belong to; pasted images and files become its attachments.
@@ -53,10 +58,10 @@ class TaskNotesField extends ConsumerStatefulWidget {
   final LinkOpener openLink;
 
   @override
-  ConsumerState<TaskNotesField> createState() => _TaskNotesFieldState();
+  ConsumerState<TaskNotesField> createState() => TaskNotesFieldState();
 }
 
-class _TaskNotesFieldState extends ConsumerState<TaskNotesField> {
+class TaskNotesFieldState extends ConsumerState<TaskNotesField> {
   final _focus = FocusNode();
 
   String get _notesMarkdown {
@@ -83,6 +88,9 @@ class _TaskNotesFieldState extends ConsumerState<TaskNotesField> {
       setState(() => _editing = false);
     }
   }
+
+  /// Shows the notes editor (when they were rendered) and focuses it.
+  void startEditing() => _startEditing();
 
   void _startEditing() {
     setState(() => _editing = true);
@@ -182,14 +190,14 @@ class _TaskNotesFieldState extends ConsumerState<TaskNotesField> {
     await pasteText();
   }
 
-  Future<void> _attachAndInsert(List<PickedAttachment> picked) async {
+  Future<void> _attachAndInsert(List<PickedAttachment> picked, {String failureLabel = 'Could not paste from the clipboard'}) async {
     final messenger = ScaffoldMessenger.maybeOf(context);
     if (widget.taskId.isEmpty) return;
     try {
       final added = await addAttachments(ref, taskId: widget.taskId, picked: picked);
       if (!mounted || added.isEmpty) {
         if (mounted && added.isEmpty) {
-          messenger?.showSnackBar(const SnackBar(content: Text('Could not paste from the clipboard.')));
+          messenger?.showSnackBar(SnackBar(content: Text('$failureLabel.')));
         }
         return;
       }
@@ -198,7 +206,7 @@ class _TaskNotesFieldState extends ConsumerState<TaskNotesField> {
           NoteAttachmentRef(id: a.id, label: a.name, image: isImageAttachment(a.mime, a.name)),
       ]);
     } catch (e) {
-      if (mounted) messenger?.showSnackBar(SnackBar(content: Text('Could not paste from the clipboard: $e')));
+      if (mounted) messenger?.showSnackBar(SnackBar(content: Text('$failureLabel: $e')));
     }
   }
 
@@ -379,7 +387,7 @@ class _TaskNotesFieldState extends ConsumerState<TaskNotesField> {
 class _NotesPasteAction extends ContextAction<PasteTextIntent> {
   _NotesPasteAction(this.state);
 
-  final _TaskNotesFieldState state;
+  final TaskNotesFieldState state;
 
   @override
   Object? invoke(PasteTextIntent intent, [BuildContext? context]) {
@@ -399,7 +407,7 @@ class _NotesPasteAction extends ContextAction<PasteTextIntent> {
 class _NotesCopyAction extends ContextAction<CopySelectionTextIntent> {
   _NotesCopyAction(this.state);
 
-  final _TaskNotesFieldState state;
+  final TaskNotesFieldState state;
 
   @override
   Object? invoke(CopySelectionTextIntent intent, [BuildContext? context]) {
@@ -427,7 +435,7 @@ class _ToggleFormatIntent extends Intent {
 class _NotesFormatAction extends Action<_ToggleFormatIntent> {
   _NotesFormatAction(this.state);
 
-  final _TaskNotesFieldState state;
+  final TaskNotesFieldState state;
 
   @override
   bool get isActionEnabled => state._focus.hasFocus;

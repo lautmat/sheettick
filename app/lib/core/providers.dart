@@ -11,6 +11,7 @@ import 'package:path_provider/path_provider.dart';
 import 'attachments/attachment_cache.dart';
 import 'attachments/attachment_drive_backend.dart';
 import 'attachments/clipboard_bridge.dart';
+import 'attachments/drop_files_bridge.dart';
 import 'auth/auth_controller.dart';
 import 'db/database.dart';
 import 'reminders/reminder_scheduler.dart';
@@ -85,6 +86,13 @@ final attachmentDriveProvider = Provider<AttachmentDriveBackend?>((ref) {
 
 /// Reads copied files, text and images from the system clipboard on Windows and Android. Overridable in tests.
 final clipboardReaderProvider = Provider<ClipboardReader>((ref) => MethodChannelClipboardReader());
+
+/// Files dropped onto the app window from Explorer on Windows. A no-op elsewhere; overridable in tests.
+final dropFilesBridgeProvider = Provider<DropFilesBridge>((ref) {
+  final bridge = MethodChannelDropFilesBridge();
+  ref.onDispose(bridge.dispose);
+  return bridge;
+});
 
 /// On-disk cache directory for task attachments. Tests may override this with a temp directory.
 final attachmentCacheProvider = FutureProvider<AttachmentCache>((ref) async {
