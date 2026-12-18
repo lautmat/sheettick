@@ -47,15 +47,32 @@ void main() {
     expect(seenAuth.last, 'Bearer token-2');
   });
 
-  test('a 401 drops the token so the next request gets a new one', () async {
+  test('a 401 is retried once with a fresh token, keeping the method and body', () async {
+    final c = BearerClient(
+      () async => 'token-${++tokenCalls}',
+      clock: () => now,
+      inner: MockClient((req) async {
+        seenAuth.add(req.headers['Authorization']);
+        expect(req.method, 'POST');
+        expect(req.body, '{"a":1}');
+        return http.Response('{}', seenAuth.length == 1 ? 401 : 200);
+      }),
+    );
+    final r = await c.post(Uri.parse('https://example.test/a'), body: '{"a":1}');
+    expect(r.statusCode, 200);
+    expect(seenAuth, ['Bearer token-1', 'Bearer token-2']);
+  });
+
+  test('a second 401 drops the token and is not retried again', () async {
     final c = client();
     nextStatus = 401;
     final r = await c.get(Uri.parse('https://example.test/a'));
     expect(r.statusCode, 401);
+    expect(seenAuth, ['Bearer token-1', 'Bearer token-2']);
 
     nextStatus = 200;
     await c.get(Uri.parse('https://example.test/b'));
-    expect(seenAuth, ['Bearer token-1', 'Bearer token-2']);
+    expect(seenAuth.last, 'Bearer token-3');
   });
 
   test('concurrent requests at expiry share one token fetch', () async {
