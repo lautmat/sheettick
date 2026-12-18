@@ -2,10 +2,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/db/database.dart';
 import '../../core/providers.dart';
-import '../../core/tasks/task_bulk.dart';
 import '../../core/tasks/task_order.dart';
-import '../../core/tasks/task_pin.dart';
 import '../inbox/inbox_providers.dart';
+import '../inbox/list_rows.dart';
 import '../lists/lists_providers.dart';
 import '../sections/sections_providers.dart';
 import '../smart/smart_providers.dart';
@@ -74,32 +73,46 @@ final taskSelectionProvider = NotifierProvider<TaskSelection, Set<String>>(TaskS
 /// Whether a selection is under way. Rows then show a tick instead of their check box and a tap picks them.
 final selectingProvider = Provider<bool>((ref) => ref.watch(taskSelectionProvider).isNotEmpty);
 
-/// The tasks on screen, in the order the list sorts them: those of the smart list or of the list shown. A task that a
-/// folded section hides is not among them, so "select all" never picks what cannot be seen. Empty while loading.
+/// The task rows the list on screen draws, top to bottom, the same way the screen builds them: by group where the list
+/// is grouped, else by section, with pinned tasks at the head and folded sections and subtasks left out. A smart list
+/// shows overdue tasks above the others. A range picked with Shift follows this order, so it covers what is seen
+/// between the two clicks and nothing else.
+final _screenRowIdsProvider = Provider<List<String>>((ref) {
+  final smart = ref.watch(selectedSmartListProvider);
+  if (smart != null) return ref.watch(smartListRenderedTasksProvider(smart));
+  final tag = ref.watch(activeTagProvider).value;
+  if (tag != null) return [for (final t in ref.watch(tagTasksProvider(tag.name)).value ?? const <Task>[]) t.id];
+  final list = ref.watch(activeListProvider).value;
+  if (list == null) return const <String>[];
+  final tasks = ref.watch(listTasksProvider(list.id)).value;
+  if (tasks == null) return const <String>[];
+  final zone = ref.watch(deviceZoneProvider).value;
+  final rows = buildListRows(
+    sortTasks(tasks, TaskOrder.of(list.orderBy), zone: zone),
+    ref.watch(sectionsProvider(list.id)).value ?? const <Section>[],
+    listId: list.id,
+    group: TaskGroup.of(list.groupBy),
+    zone: zone,
+    listNames: {
+      for (final l in ref.watch(sidebarListsProvider).value ?? const <TaskList>[]) l.id: l.name,
+    },
+    completedCollapsed: ref.watch(completedCollapsedProvider).value ?? false,
+    collapsedParents: ref.watch(collapsedParentsProvider).value ?? const <String>{},
+  );
+  return shownRowIds(rows);
+});
+
+/// The tasks on screen, in the order their rows are shown: those of the smart list, of the tag or of the list shown.
+/// Empty while loading.
 final shownTasksProvider = Provider<List<Task>>((ref) {
   final smart = ref.watch(selectedSmartListProvider);
-  if (smart != null) return ref.watch(smartListRowsProvider(smart)).value ?? const <Task>[];
+  if (smart != null) return ref.watch(shownSmartTasksProvider(smart)) ?? const <Task>[];
   final tag = ref.watch(activeTagProvider).value;
   if (tag != null) return ref.watch(tagTasksProvider(tag.name)).value ?? const <Task>[];
   final list = ref.watch(activeListProvider).value;
-  if (list == null) return const <Task>[];
-  final tasks = ref.watch(listTasksProvider(list.id)).value ?? const <Task>[];
-  final ordered = sortTasks(tasks, TaskOrder.of(list.orderBy), zone: ref.watch(deviceZoneProvider).value);
-  // A pinned task is at the head of the list, so folding its section does not hide it.
-  final pinned = underPinned(ordered);
-  List<Task> headed(Set<String> hidden) => [
-    for (final t in ordered)
-      if (pinned.contains(t.id)) t,
-    for (final t in ordered)
-      if (!pinned.contains(t.id) && !hidden.contains(t.id)) t,
-  ];
-  // Grouped, a list ignores its sections, so nothing is folded away.
-  if (TaskGroup.of(list.groupBy) != TaskGroup.none) return headed(const {});
-  final folded = {
-    for (final s in ref.watch(sectionsProvider(list.id)).value ?? const <Section>[])
-      if (s.collapsed) s.id,
-  };
-  return headed(hiddenByFolding(ordered, folded));
+  final tasks = list == null ? const <Task>[] : ref.watch(listTasksProvider(list.id)).value ?? const <Task>[];
+  final byId = {for (final t in tasks) t.id: t};
+  return [for (final id in ref.watch(_screenRowIdsProvider)) ?byId[id]];
 });
 
 /// The picked tasks that are still on screen, in the order they are shown. A task that left (done, moved, synced away)

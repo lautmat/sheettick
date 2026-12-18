@@ -261,6 +261,16 @@ List<ListRow> buildListRows(
   return rows;
 }
 
+/// The ids of the task rows of [rows], in the order they are shown, top to bottom. A task listed in several tag groups
+/// counts at its first place.
+List<String> shownRowIds(List<ListRow> rows) {
+  final seen = <String>{};
+  return [
+    for (final row in rows)
+      if (row is TaskRow && seen.add(row.task.id)) row.task.id,
+  ];
+}
+
 List<({Task item, int depth})> _visibleBlock(
   List<({Task item, int depth})> block,
   Set<String> collapsedParents,

@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/db/database.dart';
 import '../../core/providers.dart';
 import '../../core/tasks/smart_lists.dart';
+import '../../core/tasks/task_postpone.dart';
 import '../../core/tasks/tags.dart';
 import '../reminders/reminders_providers.dart';
 
@@ -31,6 +32,25 @@ final smartListRowsProvider = Provider.family<AsyncValue<List<Task>>, SmartList>
       ? taskRows
       : taskRows.where((t) => !hiddenIds.contains(t.listId));
   return AsyncData(smartListRows(list, visible, now: DateTime.now(), zone: zone.value));
+});
+
+/// The tasks of [smart] in the order their rows are shown, or null when they are not known yet.
+final shownSmartTasksProvider = Provider.family<List<Task>?, SmartList>((ref, smart) {
+  final tasks = ref.watch(smartListRowsProvider(smart)).value;
+  if (tasks == null) return null;
+  final rows = ref.watch(smartListRenderedTasksProvider(smart));
+  final byId = {for (final t in tasks) t.id: t};
+  return [for (final id in rows) ?byId[id]];
+});
+
+/// The ids of the task rows [smartListRowsProvider] lists for [smart], top to bottom: overdue tasks are shown first.
+final smartListRenderedTasksProvider = Provider.family<List<String>, SmartList>((ref, smart) {
+  final tasks = ref.watch(smartListRowsProvider(smart)).value ?? const <Task>[];
+  final zone = ref.watch(deviceZoneProvider).value;
+  final overdue = smart == SmartList.today
+      ? [for (final t in tasks) if (isOverdueTask(t, now: DateTime.now(), zone: zone)) t]
+      : const <Task>[];
+  return [for (final t in overdue) t.id, for (final t in tasks) t.id];
 });
 
 /// Open tasks from every visible list carrying [tagName] (case-insensitive).

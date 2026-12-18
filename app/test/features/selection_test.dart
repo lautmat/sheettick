@@ -344,6 +344,93 @@ void main() {
     }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
   });
 
+  group('Shift+click picks what is shown from top to bottom', () {
+    /// The row of [id]: its key plain, or with the prefix a group gives it.
+    Finder rowOf(String id) => find.byWidgetPredicate((w) {
+      final k = w.key;
+      if (k is! ValueKey<String>) return false;
+      return k.value == id || k.value.endsWith('/$id');
+    });
+
+    Future<void> clickWith(WidgetTester tester, LogicalKeyboardKey key, String id) async {
+      await tester.sendKeyDownEvent(key);
+      await tester.tap(rowOf(id));
+      await settle(tester);
+      await tester.sendKeyUpEvent(key);
+    }
+
+    Future<void> shiftClick(WidgetTester tester, String id) => clickWith(tester, LogicalKeyboardKey.shiftLeft, id);
+
+    Future<void> ctrlClick(WidgetTester tester, String id) => clickWith(tester, LogicalKeyboardKey.controlLeft, id);
+
+    testWidgets('a list grouped by due date: the range follows the groups shown, not sort order', (tester) async {
+      await tester.binding.setSurfaceSize(const Size(1000, 800));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await boot(tester);
+      await tester.runAsync(() => writer().update('lists', inbox, {'group_by': 'due'}));
+      // Seeded in reverse of the order shown, and one task belongs to both Today and Tomorrow.
+      final undated = await seedTask(tester, 'Undated', {'sort_order': 0.0});
+      final both = await seedTask(tester, 'Both', {'sort_order': 1.0, 'due_at': day(1), 'all_day': true});
+      final tod2 = await seedTask(tester, 'Today 2', {'sort_order': 2.0, 'due_at': day(0), 'all_day': true});
+      final tod1 = await seedTask(tester, 'Today 1', {'sort_order': 3.0, 'due_at': day(0), 'all_day': true});
+      await start(tester);
+      expect(find.byKey(const Key('group-Today')), findsOneWidget);
+      expect(find.byKey(const Key('group-Tomorrow')), findsOneWidget);
+
+      await ctrlClick(tester, tod1);
+      await shiftClick(tester, tod2);
+      expect(await pickedIds(tester, [undated, both, tod2, tod1]), [tod2, tod1],
+          reason: 'the two tasks of the Today group only');
+
+      await unmount(tester);
+    }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+
+    testWidgets('a list with sections: the range follows the rows shown, with each parent before its subtasks',
+        (tester) async {
+      await tester.binding.setSurfaceSize(const Size(1000, 800));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await boot(tester);
+      late String home;
+      await tester.runAsync(
+        () async => home = await writer().insert('sections', {'list_id': inbox, 'name': 'Home', 'sort_order': 0.0}),
+      );
+      final first = await seedTask(tester, 'First', {'sort_order': 0.0});
+      final sub = await seedTask(tester, 'Sub of First', {'sort_order': 1.0, 'parent_id': first});
+      final inHome = await seedTask(tester, 'Home task', {'sort_order': 2.0, 'section_id': home});
+      final second = await seedTask(tester, 'Second', {'sort_order': 3.0});
+      await start(tester);
+
+      // Top to bottom: First, Sub of First, Second, then the Home section with its task. A range from First to Second
+      // leaves the Home task out, and one from First to the Home task covers all four.
+      await ctrlClick(tester, first);
+      await shiftClick(tester, second);
+      expect(await pickedIds(tester, [first, sub, inHome, second]), [first, sub, second]);
+      await shiftClick(tester, inHome);
+      expect(await pickedIds(tester, [first, sub, inHome, second]), [first, sub, inHome, second],
+          reason: 'still from First, now down to the last row');
+
+      await unmount(tester);
+    }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+
+    testWidgets('a pinned task is at the head: the range follows the shown order', (tester) async {
+      await tester.binding.setSurfaceSize(const Size(1000, 800));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await boot(tester);
+      final a = await seedTask(tester, 'A', {'sort_order': 0.0});
+      final b = await seedTask(tester, 'B', {'sort_order': 1.0});
+      final c = await seedTask(tester, 'C', {'sort_order': 2.0});
+      final pin = await seedTask(tester, 'Pinned', {'sort_order': 3.0, 'pinned_at': '2026-01-01T00:00:00Z'});
+      await start(tester);
+
+      // Top to bottom: Pinned, A, B, C.
+      await ctrlClick(tester, a);
+      await shiftClick(tester, b);
+      expect(await pickedIds(tester, [a, b, c, pin]), [a, b]);
+
+      await unmount(tester);
+    }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+  });
+
   group('acting on the picked tasks', () {
     testWidgets('Today puts every picked task on today, in one write, and Undo puts the dates back', (tester) async {
       phone(tester);
