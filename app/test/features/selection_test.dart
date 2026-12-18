@@ -4,6 +4,7 @@ import 'package:drift/drift.dart' as drift show driftRuntimeOptions;
 import 'package:drift/native.dart';
 import 'package:flutter/gestures.dart' show kLongPressTimeout;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sheettick/app.dart';
@@ -129,6 +130,12 @@ void main() {
     await animate(tester);
     await settle(tester);
   }
+
+  /// The ids among [ids] whose row shows a tick, in the order given.
+  Future<List<String>> pickedIds(WidgetTester tester, List<String> ids) async => [
+    for (final id in ids)
+      if ((tester.widget<Icon>(find.byKey(Key('taskPick-$id'))).icon) == Icons.check_circle) id,
+  ];
 
   /// The title of the selection bar, when it says [text].
   Finder count(String text) =>
@@ -279,6 +286,59 @@ void main() {
 
       await holdAndLift(tester, b, kind: PointerDeviceKind.mouse);
       expect(count('1 selected'), findsOneWidget);
+
+      await unmount(tester);
+    }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+
+    testWidgets('Ctrl+click picks tasks one by one, Shift+click picks a range from the last pick', (tester) async {
+      await tester.binding.setSurfaceSize(const Size(1000, 800));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await boot(tester);
+      final a = await seedTask(tester, 'A');
+      final b = await seedTask(tester, 'B');
+      final c = await seedTask(tester, 'C');
+      final d = await seedTask(tester, 'D');
+      await start(tester);
+
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await tapTask(tester, b);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      expect(count('1 selected'), findsOneWidget, reason: 'Ctrl+click starts a selection without opening the task');
+      expect(find.byKey(const Key('taskTitleField')), findsNothing);
+
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await tapTask(tester, d);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      expect(count('2 selected'), findsOneWidget);
+      expect(await pickedIds(tester, [a, b, c, d]), [b, d]);
+
+      // The task a range starts from is the one picked last, not a plain-click toggle.
+      // Shift+click on A picks everything from the last Ctrl+clicked task (D) back to A, both included.
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+      await tapTask(tester, a);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+      expect(count('4 selected'), findsOneWidget);
+      expect(await pickedIds(tester, [a, b, c, d]), [a, b, c, d]);
+
+      // Another Shift+click on C moves the end of the range, which still starts at D: D and C.
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+      await tapTask(tester, c);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+      expect(count('2 selected'), findsOneWidget);
+      expect(await pickedIds(tester, [a, b, c, d]), [c, d]);
+
+      // A plain click toggles a picked task off, and the next Shift+click ranges from the task clicked last.
+      await tapTask(tester, d);
+      expect(count('1 selected'), findsOneWidget);
+      expect(await pickedIds(tester, [a, b, c, d]), [c]);
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+      await tapTask(tester, b);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+      expect(count('3 selected'), findsOneWidget);
+      expect(await pickedIds(tester, [a, b, c, d]), [b, c, d]);
+
+      await tapBar(tester, 'selectionClose');
+      expect(find.byKey(const Key('selectionCount')), findsNothing);
 
       await unmount(tester);
     }, variant: TargetPlatformVariant.only(TargetPlatform.windows));

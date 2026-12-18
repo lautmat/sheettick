@@ -14,6 +14,9 @@ import '../smart/smart_providers.dart';
 ///
 /// The selection belongs to the list it was made in: showing another list or smart list drops it.
 class TaskSelection extends Notifier<Set<String>> {
+  /// The task the last pick was made on. A shift-click picks the tasks from here to the one clicked.
+  String? _anchor;
+
   @override
   Set<String> build() {
     ref.listen(selectedListIdProvider, (_, _) => clear());
@@ -28,16 +31,40 @@ class TaskSelection extends Notifier<Set<String>> {
   void toggle(String id) {
     final next = {...state};
     if (!next.remove(id)) next.add(id);
+    _anchor = next.isEmpty ? null : id;
     state = next;
   }
 
   /// Starts a selection with just [id], or adds it to the one under way.
-  void add(String id) => state = {...state, id};
+  void add(String id) {
+    _anchor = id;
+    state = {...state, id};
+  }
+
+  /// Picks every task from the last picked one to [id], both included, in the order of [shown]: what a shift-click does.
+  /// It replaces the selection, so moving the end of the range with another shift-click re-picks from the same start.
+  /// With nothing picked yet, or an anchor that has left the screen, it picks just [id].
+  void selectRange(String id, List<String> shown) {
+    final from = _anchor == null ? -1 : shown.indexOf(_anchor!);
+    final to = shown.indexOf(id);
+    if (from < 0 || to < 0) {
+      _anchor = id;
+      state = {id};
+      return;
+    }
+    final lo = from < to ? from : to;
+    final hi = from > to ? from : to;
+    state = {for (var i = lo; i <= hi; i++) shown[i]};
+  }
 
   /// Replaces the selection by [ids].
-  void select(Iterable<String> ids) => state = {...ids};
+  void select(Iterable<String> ids) {
+    _anchor = null;
+    state = {...ids};
+  }
 
   void clear() {
+    _anchor = null;
     if (state.isNotEmpty) state = const {};
   }
 }

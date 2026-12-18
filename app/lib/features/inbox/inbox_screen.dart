@@ -1010,6 +1010,35 @@ class _TaskTileState extends ConsumerState<_TaskTile> {
     await updateRow(ref, 'tasks', task.id, {'parent_id': parentId, 'section_id': section}, undo: 'Task moved');
   }
 
+  /// A click on the row while a selection is under way: Shift picks the range from the last pick to this one, a plain
+  /// click and Ctrl+click (which, as in TickTick, takes a picked task back out too) toggle it.
+  void _pickInSelection(TaskSelection selection) {
+    final hw = HardwareKeyboard.instance;
+    final shift = hw.isShiftPressed && !hw.isAltPressed && !hw.isMetaPressed;
+    if (shift) {
+      selection.selectRange(task.id, [for (final t in ref.read(shownTasksProvider)) t.id]);
+    } else {
+      selection.toggle(task.id);
+    }
+  }
+
+  /// A click on the row with no selection: the hold of a mouse picks the task, Ctrl+click picks it too (and a
+  /// shift-click picks it), anything else opens it.
+  void _tapRow(BuildContext context, WidgetRef ref, TaskSelection selection) {
+    if (ref.read(mouseHoldProvider).take(task.id)) {
+      selection.add(task.id);
+      return;
+    }
+    final hw = HardwareKeyboard.instance;
+    final ctrl = hw.isControlPressed && !hw.isAltPressed && !hw.isMetaPressed;
+    final shift = hw.isShiftPressed && !hw.isAltPressed && !hw.isMetaPressed;
+    if (ctrl || shift) {
+      selection.add(task.id);
+      return;
+    }
+    openTask(context, ref, task);
+  }
+
   Future<void> _onMenu(BuildContext context, WidgetRef ref, String value) async {
     switch (value) {
       case 'select':
@@ -1143,7 +1172,14 @@ class _TaskTileState extends ConsumerState<_TaskTile> {
                       key: Key('taskCheck-${task.id}'),
                       value: _done,
                       side: flag == null ? null : BorderSide(color: flag, width: 2),
-                      onChanged: (v) => _toggle(context, ref, v ?? false),
+                      onChanged: (v) {
+                        final hw = HardwareKeyboard.instance;
+                        if (hw.isControlPressed && !hw.isAltPressed && !hw.isMetaPressed) {
+                          selection.add(task.id);
+                        } else {
+                          _toggle(context, ref, v ?? false);
+                        }
+                      },
                     ),
               title: Text(
                 task.title.isEmpty ? '(untitled)' : task.title,
@@ -1156,8 +1192,8 @@ class _TaskTileState extends ConsumerState<_TaskTile> {
               ),
               subtitle: details.isEmpty ? null : details,
               onTap: selecting
-                  ? () => selection.toggle(task.id)
-                  : () => ref.read(mouseHoldProvider).take(task.id) ? selection.add(task.id) : openTask(context, ref, task),
+                  ? () => _pickInSelection(selection)
+                  : () => _tapRow(context, ref, selection),
               // A long press picks a row that cannot be dragged. For one that can, see [shellHoldsPress].
               onLongPress: selecting || shellHoldsPress ? null : () => selection.add(task.id),
               trailing: selecting
