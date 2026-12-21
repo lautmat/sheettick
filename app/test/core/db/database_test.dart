@@ -1,6 +1,9 @@
-import 'package:drift/drift.dart' show Value;
+import 'dart:io' show Directory, File;
+
+import 'package:drift/drift.dart' show Value, driftRuntimeOptions;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:path/path.dart' as p;
 import 'package:sheettick/core/db/database.dart';
 import 'package:sheettick/core/db/fts.dart';
 
@@ -189,6 +192,56 @@ void main() {
 
     test('meta columns match the doc', () {
       expect(dbColumns('meta').toSet(), doc.tabColumns('meta').toSet());
+    });
+  });
+
+  group('sqlite concurrency pragmas', () {
+    AppDatabase openFileDb(File file) => AppDatabase(
+      NativeDatabase.createInBackground(
+        file,
+        setup: (raw) {
+          for (final pragma in kSqliteSetupPragmas) {
+            raw.execute(pragma);
+          }
+        },
+      ),
+    );
+
+    test('sets busy_timeout before WAL mode and allows concurrent readers/waiting writers', () async {
+      driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
+      expect(kSqliteSetupPragmas.first, contains('busy_timeout'));
+      expect(kSqliteSetupPragmas.last.toLowerCase(), contains('journal_mode = wal'));
+
+      final dir = await Directory.systemTemp.createTemp('sheettick_wal_test_');
+      final file = File(p.join(dir.path, 'sheettick.sqlite'));
+      final connA = openFileDb(file);
+      final connB = openFileDb(file);
+      addTearDown(() async {
+        await connA.close();
+        await connB.close();
+        if (dir.existsSync()) await dir.delete(recursive: true);
+      });
+
+      final mode = await connA.customSelect('PRAGMA journal_mode;').getSingle();
+      final timeout = await connA.customSelect('PRAGMA busy_timeout;').getSingle();
+      expect('${mode.data.values.first}'.toLowerCase(), 'wal');
+      expect(timeout.data.values.first, 5000);
+
+      await connA.setDeviceState('k1', 'initial');
+
+      // Hold a write transaction open on connA, then verify connB can read immediately and its write waits on its own
+      // isolate until connA commits instead of failing with SqliteException(5): database is locked.
+      late Future<void> pendingWriteB;
+      await connA.transaction(() async {
+        await connA.setDeviceState('k1', 'from_a');
+        expect(await connB.getDeviceState('k1'), 'initial');
+        pendingWriteB = connB.setDeviceState('k2', 'from_b');
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+      });
+      await pendingWriteB;
+
+      expect(await connA.getDeviceState('k1'), 'from_a');
+      expect(await connA.getDeviceState('k2'), 'from_b');
     });
   });
 }

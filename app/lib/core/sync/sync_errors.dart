@@ -1,3 +1,4 @@
+import 'package:drift/native.dart' show SqliteException;
 import 'package:googleapis/drive/v3.dart' show DetailedApiRequestError;
 import 'package:googleapis_auth/googleapis_auth.dart' show AccessDeniedException;
 
@@ -14,3 +15,7 @@ bool isAuthFailure(Object e) =>
 /// version understands. The user has to do something, and the app says what when it is opened.
 bool isBlockedBySpreadsheet(Object e) =>
     e is SpreadsheetMissingException || e is SchemaTooNewException || e is SchemaMismatchException;
+
+/// Whether [error] is a transient SQLite lock error (`SQLITE_BUSY`, code 5, including extended busy codes) caused by
+/// another isolate or Flutter engine holding the database briefly.
+bool isDatabaseBusyError(Object error) => error is SqliteException && error.resultCode == 5;

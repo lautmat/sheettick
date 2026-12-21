@@ -60,6 +60,16 @@ abstract final class DeviceStateKeys {
   static const taskPaneWidth = 'task_pane_width';
 }
 
+/// Pragmas applied to every SQLite connection opened by [AppDatabase.open].
+///
+/// Android runs background sync and notification actions in separate Flutter engines that open the same database file
+/// directly. `busy_timeout` comes before `journal_mode = WAL` so switching modes also waits instead of failing
+/// immediately with `SQLITE_BUSY` (code 5) if another engine holds the file.
+const kSqliteSetupPragmas = <String>[
+  'PRAGMA busy_timeout = 5000;',
+  'PRAGMA journal_mode = WAL;',
+];
+
 /// Local SQLite database. The UI reads and writes only this; the sync engine reconciles it with the Sheet.
 ///
 /// Note: [schemaVersion] is the local SQLite migration version and is unrelated to the Sheet's
@@ -69,7 +79,18 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase(super.executor);
 
   /// The on-device database file.
-  factory AppDatabase.open() => AppDatabase(driftDatabase(name: 'sheettick'));
+  factory AppDatabase.open() => AppDatabase(
+    driftDatabase(
+      name: 'sheettick',
+      native: DriftNativeOptions(
+        setup: (db) {
+          for (final pragma in kSqliteSetupPragmas) {
+            db.execute(pragma);
+          }
+        },
+      ),
+    ),
+  );
 
   @override
   int get schemaVersion => 4;

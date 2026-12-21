@@ -37,18 +37,22 @@ class SyncStatus {
 class SyncController extends Notifier<SyncStatus> {
   static const debounce = Duration(seconds: 3);
   static const period = Duration(minutes: 2);
+  static const busyRetryDelay = Duration(milliseconds: 500);
 
   Timer? _debounceTimer;
   bool _prunedCache = false;
+  bool _disposed = false;
 
   @override
   SyncStatus build() {
+    _disposed = false;
     // Signing in (or restoring a session at startup) is a sync trigger.
     ref.listen(sheetsBackendProvider, (previous, next) {
       if (next != null) sync();
     });
     final periodic = Timer.periodic(period, (_) => sync());
     ref.onDispose(() {
+      _disposed = true;
       periodic.cancel();
       _debounceTimer?.cancel();
     });
@@ -85,71 +89,87 @@ class SyncController extends Notifier<SyncStatus> {
     }
     final db = ref.read(appDatabaseProvider);
     state = SyncStatus(SyncPhase.syncing, lastSyncedAt: state.lastSyncedAt);
-    try {
-      final store = ref.read(localStoreProvider);
-      final deviceId = await ref.read(deviceIdProvider.future);
-      final knownSchema = int.tryParse(await store.getState(DeviceStateKeys.lastSheetSchemaVersion) ?? '');
-      if (await store.getState(DeviceStateKeys.spreadsheetId) == null ||
-          knownSchema == null ||
-          knownSchema < kSheetSchemaVersion) {
-        await SheetBootstrap(backend: backend, db: db, deviceId: deviceId, appVersion: kAppVersion).run();
-      }
-      final drive = ref.read(attachmentDriveProvider);
-      if (drive != null) {
-        final rows = await store.rowsById('attachments');
-        final hasPendingUpload = rows.values.any(
-          (r) => r.fields['deleted'] != true && ((r.fields['drive_file_id'] as String?) ?? '').isEmpty,
+    for (var attempt = 0; ; attempt++) {
+      try {
+        final store = ref.read(localStoreProvider);
+        final deviceId = await ref.read(deviceIdProvider.future);
+        final knownSchema = int.tryParse(await store.getState(DeviceStateKeys.lastSheetSchemaVersion) ?? '');
+        if (await store.getState(DeviceStateKeys.spreadsheetId) == null ||
+            knownSchema == null ||
+            knownSchema < kSheetSchemaVersion) {
+          await SheetBootstrap(backend: backend, db: db, deviceId: deviceId, appVersion: kAppVersion).run();
+        }
+        final drive = ref.read(attachmentDriveProvider);
+        if (drive != null) {
+          final rows = await store.rowsById('attachments');
+          final hasPendingUpload = rows.values.any(
+            (r) => r.fields['deleted'] != true && ((r.fields['drive_file_id'] as String?) ?? '').isEmpty,
+          );
+          if (hasPendingUpload) {
+            final cache = await ref.read(attachmentCacheProvider.future);
+            await uploadPendingAttachments(
+              writer: LocalWriter(store, deviceId: deviceId),
+              drive: drive,
+              cache: cache,
+            );
+          }
+        }
+        final deviceZone = ref.read(deviceZoneProvider).value;
+        await SyncEngine(backend: backend, store: store, deviceId: deviceId, deviceZone: deviceZone).sync();
+        if (_disposed) return;
+        final now = DateTime.now();
+        state = SyncStatus(SyncPhase.idle, lastSyncedAt: now);
+        await recordSyncLog(
+          db,
+          SyncLogEntry(at: now, source: SyncSource.foreground, outcome: 'synced'),
         );
-        if (hasPendingUpload) {
-          final cache = await ref.read(attachmentCacheProvider.future);
-          await uploadPendingAttachments(
-            writer: LocalWriter(store, deviceId: deviceId),
-            drive: drive,
-            cache: cache,
+        return;
+      } catch (e) {
+        if (isDatabaseBusyError(e) && attempt == 0) {
+          await Future<void>.delayed(busyRetryDelay);
+          if (_disposed) return;
+          continue;
+        }
+        if (_disposed) return;
+        final now = DateTime.now();
+        if (isAuthFailure(e)) {
+          const message = 'Google no longer accepts this sign-in. Please sign in again.';
+          ref.read(authControllerProvider.notifier).sessionExpired(message);
+          state = SyncStatus(SyncPhase.needsSignIn, lastSyncedAt: state.lastSyncedAt);
+          await recordSyncLog(
+            db,
+            SyncLogEntry(at: now, source: SyncSource.foreground, outcome: 'needsSignIn', error: message),
+          );
+        } else if (isOfflineError(e)) {
+          state = SyncStatus(SyncPhase.offline, lastSyncedAt: state.lastSyncedAt);
+          await recordSyncLog(
+            db,
+            SyncLogEntry(at: now, source: SyncSource.foreground, outcome: 'offline'),
+          );
+        } else {
+          final msg = _describe(e);
+          state = SyncStatus(SyncPhase.error, lastSyncedAt: state.lastSyncedAt, message: msg);
+          await recordSyncLog(
+            db,
+            SyncLogEntry(at: now, source: SyncSource.foreground, outcome: 'error', error: msg),
           );
         }
-      }
-      final deviceZone = ref.read(deviceZoneProvider).value;
-      await SyncEngine(backend: backend, store: store, deviceId: deviceId, deviceZone: deviceZone).sync();
-      final now = DateTime.now();
-      state = SyncStatus(SyncPhase.idle, lastSyncedAt: now);
-      await recordSyncLog(
-        db,
-        SyncLogEntry(at: now, source: SyncSource.foreground, outcome: 'synced'),
-      );
-    } catch (e) {
-      final now = DateTime.now();
-      if (isAuthFailure(e)) {
-        const message = 'Google no longer accepts this sign-in. Please sign in again.';
-        ref.read(authControllerProvider.notifier).sessionExpired(message);
-        state = SyncStatus(SyncPhase.needsSignIn, lastSyncedAt: state.lastSyncedAt);
-        await recordSyncLog(
-          db,
-          SyncLogEntry(at: now, source: SyncSource.foreground, outcome: 'needsSignIn', error: message),
-        );
-      } else if (isOfflineError(e)) {
-        state = SyncStatus(SyncPhase.offline, lastSyncedAt: state.lastSyncedAt);
-        await recordSyncLog(
-          db,
-          SyncLogEntry(at: now, source: SyncSource.foreground, outcome: 'offline'),
-        );
-      } else {
-        final msg = _describe(e);
-        state = SyncStatus(SyncPhase.error, lastSyncedAt: state.lastSyncedAt, message: msg);
-        await recordSyncLog(
-          db,
-          SyncLogEntry(at: now, source: SyncSource.foreground, outcome: 'error', error: msg),
-        );
+        return;
       }
     }
   }
 
-  String _describe(Object e) => switch (e) {
-    SpreadsheetMissingException() => 'The SheetTick spreadsheet was deleted or trashed in Google Drive.',
-    SchemaTooNewException() => 'The spreadsheet was written by a newer version of SheetTick. Update the app.',
-    SchemaMismatchException() => 'A header row in the spreadsheet was changed by hand: $e',
-    _ => '$e',
-  };
+  String _describe(Object e) {
+    if (isDatabaseBusyError(e)) {
+      return 'The local database is busy with another sync. It will try again shortly.';
+    }
+    return switch (e) {
+      SpreadsheetMissingException() => 'The SheetTick spreadsheet was deleted or trashed in Google Drive.',
+      SchemaTooNewException() => 'The spreadsheet was written by a newer version of SheetTick. Update the app.',
+      SchemaMismatchException() => 'A header row in the spreadsheet was changed by hand: $e',
+      _ => '$e',
+    };
+  }
 }
 
 final syncControllerProvider = NotifierProvider<SyncController, SyncStatus>(SyncController.new);
