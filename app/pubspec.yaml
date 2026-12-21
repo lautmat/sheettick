@@ -89,6 +89,8 @@ flutter:
   assets:
     # The Windows tray icon (see core/desktop).
     - assets/tray_icon.ico
+    # Short completion chime played when a task is ticked off (see core/sound).
+    - assets/complete.wav
 
   # An image asset can refer to one or more resolution-specific "variants", see
   # https://flutter.dev/to/resolution-aware-images

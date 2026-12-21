@@ -1,3 +1,5 @@
+import 'dart:async' show unawaited;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -252,6 +254,7 @@ Future<void> runBulkAction(BuildContext context, WidgetRef ref, List<Task> tasks
         },
         created: (next) => [for (final id in next) (tab: 'tasks', id: id)],
       );
+      unawaited(ref.read(completionSoundPlayerProvider).playComplete());
     case BulkAction.pickDate:
       final zone = await ref.read(deviceZoneProvider.future);
       final today = TaskDates(zone: zone).wallOf(DateTime.now());

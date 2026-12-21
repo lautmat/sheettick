@@ -5,6 +5,8 @@ import android.content.ActivityNotFoundException
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.media.AudioAttributes
+import android.media.SoundPool
 import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
@@ -27,6 +29,10 @@ class MainActivity : FlutterActivity() {
   private var pendingSpeechResult: MethodChannel.Result? = null
   private val clipboardExecutor = Executors.newSingleThreadExecutor()
   private val mainHandler = Handler(Looper.getMainLooper())
+  private var soundPool: SoundPool? = null
+  private var completeSoundId: Int = 0
+  private var completeSoundLoaded: Boolean = false
+  private var pendingCompletePlay: Boolean = false
 
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
@@ -103,6 +109,62 @@ class MainActivity : FlutterActivity() {
         result.notImplemented()
       }
     }
+
+    initSoundPool(flutterEngine)
+    MethodChannel(flutterEngine.dartExecutor.binaryMessenger, SOUND_CHANNEL).setMethodCallHandler { call, result ->
+      if (call.method == "playComplete") {
+        playCompleteSound()
+        result.success(null)
+      } else {
+        result.notImplemented()
+      }
+    }
+  }
+
+  private fun initSoundPool(flutterEngine: FlutterEngine) {
+    soundPool?.release()
+    completeSoundId = 0
+    completeSoundLoaded = false
+    pendingCompletePlay = false
+    val attrs = AudioAttributes.Builder()
+      .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
+      .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+      .build()
+    val pool = SoundPool.Builder().setMaxStreams(2).setAudioAttributes(attrs).build()
+    pool.setOnLoadCompleteListener { _, sampleId, status ->
+      if (sampleId == completeSoundId && status == 0) {
+        completeSoundLoaded = true
+        if (pendingCompletePlay) {
+          pendingCompletePlay = false
+          pool.play(completeSoundId, 1f, 1f, 1, 0, 1f)
+        }
+      }
+    }
+    try {
+      val key = flutterEngine.flutterAssets.getAssetFilePathByName("assets/complete.wav")
+      assets.openFd(key).use { afd ->
+        completeSoundId = pool.load(afd, 1)
+      }
+    } catch (_: Exception) {
+      // Missing asset; leave unloaded so playCompleteSound() is a no-op.
+    }
+    soundPool = pool
+  }
+
+  private fun playCompleteSound() {
+    val pool = soundPool ?: return
+    if (completeSoundId == 0) return
+    if (completeSoundLoaded) {
+      pool.play(completeSoundId, 1f, 1f, 1, 0, 1f)
+    } else {
+      pendingCompletePlay = true
+    }
+  }
+
+  override fun onDestroy() {
+    soundPool?.release()
+    soundPool = null
+    super.onDestroy()
   }
 
   /// Reads copied files/URIs, literal text and images from the clipboard for pasting into task notes.
@@ -307,6 +369,7 @@ class MainActivity : FlutterActivity() {
     private const val FILES_CHANNEL = "com.lmathieu.sheettick/files"
     private const val ANDROID_WIDGETS_CHANNEL = "com.lmathieu.sheettick/android_widgets"
     private const val CLIPBOARD_CHANNEL = "com.lmathieu.sheettick/clipboard"
+    private const val SOUND_CHANNEL = "com.lmathieu.sheettick/sound"
     private const val REQ_SPEECH = 4102
 
     const val ACTION_QUICK_ADD = "com.lmathieu.sheettick.ACTION_QUICK_ADD"

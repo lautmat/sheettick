@@ -17,6 +17,7 @@ import 'db/database.dart';
 import 'reminders/reminder_scheduler.dart';
 import 'sheets/google_sheets_backend.dart';
 import 'sheets/sheets_backend.dart';
+import 'sound/completion_sound.dart';
 import 'sync/local_store.dart';
 import 'sync/local_writer.dart';
 
@@ -86,6 +87,9 @@ final attachmentDriveProvider = Provider<AttachmentDriveBackend?>((ref) {
 
 /// Reads copied files, text and images from the system clipboard on Windows and Android. Overridable in tests.
 final clipboardReaderProvider = Provider<ClipboardReader>((ref) => MethodChannelClipboardReader());
+
+/// Plays the short chime heard when a task is completed. Overridable in tests.
+final completionSoundPlayerProvider = Provider<CompletionSoundPlayer>((ref) => MethodChannelCompletionSoundPlayer());
 
 /// Files dropped onto the app window from Explorer on Windows. A no-op elsewhere; overridable in tests.
 final dropFilesBridgeProvider = Provider<DropFilesBridge>((ref) {

@@ -4,6 +4,7 @@
 
 #include "clipboard_channel.h"
 #include "drop_files_channel.h"
+#include "sound_channel.h"
 #include "flutter/generated_plugin_registrant.h"
 
 FlutterWindow::FlutterWindow(const flutter::DartProject& project)
@@ -28,6 +29,7 @@ bool FlutterWindow::OnCreate() {
   }
   RegisterPlugins(flutter_controller_->engine());
   RegisterClipboardChannel(flutter_controller_->engine()->messenger());
+  RegisterSoundChannel(flutter_controller_->engine()->messenger());
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
   RegisterDropFilesChannel(GetHandle(), flutter_controller_->engine()->messenger());
 

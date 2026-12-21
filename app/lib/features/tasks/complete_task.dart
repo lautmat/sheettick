@@ -1,3 +1,5 @@
+import 'dart:async' show unawaited;
+
 import 'package:drift/drift.dart' show BooleanExpressionOperators;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -66,6 +68,7 @@ Future<void> setStatusWithSubtasks(BuildContext context, WidgetRef ref, Task tas
       },
       created: (made) => made,
     );
+    unawaited(ref.read(completionSoundPlayerProvider).playComplete());
     return;
   }
 
@@ -80,4 +83,7 @@ Future<void> setStatusWithSubtasks(BuildContext context, WidgetRef ref, Task tas
     (writer) => setTaskStatus(writer, task, status, now: DateTime.now(), zone: zone),
     created: (next) => [if (next != null) (tab: 'tasks', id: next)],
   );
+  if (finishing) {
+    unawaited(ref.read(completionSoundPlayerProvider).playComplete());
+  }
 }
