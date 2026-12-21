@@ -61,6 +61,18 @@ like `Retention.js`.
   clasp update-deployment <deployment id> -V N      # same /exec URL, nothing to change on the watch
   ```
 
+## Due-date history (`due_history`)
+
+`trackDueHistory()` (in `DueHistoryJob.js`) runs every 6 hours (4 times a day max) and compares each open, undeleted task's `due_at` against the last seen snapshot stored in `ScriptProperties` (chunked so it stays under the 9 KB per-property limit). Whenever a task's `due_at` changes, it appends one row to the `due_history` tab (`recorded_at`, `task_id`, `title`, `old_due_at`, `new_due_at`, `delta_days`, `kind`) and writes nothing when nothing changed.
+
+- `kind` is `postponed`, `pulled_in`, `scheduled`, `cleared`, or `changed`. Date/timestamp cells are formatted as plain text (`@`) so Google Sheets never converts them into date serials.
+- Pure diff/classification/chunking logic lives in `DueHistory.js`, with no Apps Script calls, tested via `node --test apps-script/test/*.test.js`.
+- Uses the script's existing scopes (`spreadsheets.currentonly`, `script.scriptapp`); no new OAuth scope or Flutter app change is needed.
+
+### The one manual step
+
+Open the script from the spreadsheet (**Extensions → Apps Script**), choose `installDueHistoryTrigger`, and click **Run**. It installs the 6-hour trigger, creates the `due_history` tab if missing, and seeds the baseline state at once.
+
 ## Planned (phase 3)
 - **Nightly archive and compaction**: move completed tasks older than a year to an archive spreadsheet,
   physically remove tombstoned rows under `LockService`, then bump `meta.compaction_epoch`.
