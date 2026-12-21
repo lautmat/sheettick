@@ -12,6 +12,7 @@ import 'package:sheettick/core/sync/local_writer.dart';
 void main() {
   driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
 
+  late DateTime base;
   late AppDatabase db;
   late DriftLocalStore store;
   late LocalWriter writer;
@@ -19,9 +20,10 @@ void main() {
   late AttachmentCache cache;
 
   setUp(() {
+    base = DateTime.now().toUtc();
     db = AppDatabase(NativeDatabase.memory());
     store = DriftLocalStore(db);
-    writer = LocalWriter(store, deviceId: 'win-test', clock: () => DateTime.utc(2026, 12, 17, 12));
+    writer = LocalWriter(store, deviceId: 'win-test', clock: () => base);
     cacheDir = Directory.systemTemp.createTempSync('sheettick_prune_');
     cache = AttachmentCache(cacheDir);
   });
@@ -55,17 +57,13 @@ void main() {
     await cache.saveBytes('orphan', 'orphan.png', [1, 2, 3]);
 
     // Everything is fresh: nothing is deleted yet.
-    final later = DateTime.utc(2026, 12, 17, 12, 5);
+    final later = base.add(const Duration(minutes: 5));
     expect(await pruneAttachmentCache(store: store, cache: cache, now: later), 0);
     expect(await cache.findCached(gone), isNotNull);
     expect(await cache.findCached('orphan'), isNotNull);
 
     // Past the grace period the tombstoned and orphan folders go; the live one stays.
-    final muchLater = DateTime.utc(2026, 12, 18, 13);
-    final modified = DateTime.utc(2026, 12, 17, 12);
-    for (final f in [await cache.findCached(gone), await cache.findCached('orphan')]) {
-      await f!.setLastModified(modified);
-    }
+    final muchLater = base.add(const Duration(hours: 25));
     expect(await pruneAttachmentCache(store: store, cache: cache, now: muchLater), 2);
     expect(await cache.findCached(live), isNotNull);
     expect(await cache.findCached(gone), isNull);
