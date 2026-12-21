@@ -14,6 +14,7 @@ import android.os.Looper
 import android.provider.OpenableColumns
 import android.speech.RecognizerIntent
 import androidx.core.content.FileProvider
+import io.flutter.FlutterInjector
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -110,7 +111,7 @@ class MainActivity : FlutterActivity() {
       }
     }
 
-    initSoundPool(flutterEngine)
+    initSoundPool()
     MethodChannel(flutterEngine.dartExecutor.binaryMessenger, SOUND_CHANNEL).setMethodCallHandler { call, result ->
       if (call.method == "playComplete") {
         playCompleteSound()
@@ -121,7 +122,7 @@ class MainActivity : FlutterActivity() {
     }
   }
 
-  private fun initSoundPool(flutterEngine: FlutterEngine) {
+  private fun initSoundPool() {
     soundPool?.release()
     completeSoundId = 0
     completeSoundLoaded = false
@@ -141,7 +142,7 @@ class MainActivity : FlutterActivity() {
       }
     }
     try {
-      val key = flutterEngine.flutterAssets.getAssetFilePathByName("assets/complete.wav")
+      val key = FlutterInjector.instance().flutterLoader().getLookupKeyForAsset("assets/complete.wav")
       assets.openFd(key).use { afd ->
         completeSoundId = pool.load(afd, 1)
       }
