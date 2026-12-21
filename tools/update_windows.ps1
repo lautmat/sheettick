@@ -8,7 +8,8 @@ param(
 $ErrorActionPreference = 'Stop'
 
 if (-not $Tag) {
-  $Tag = gh release list --limit 30 --json tagName --jq '[.[] | select(.tagName | startswith("windows-"))][0].tagName'
+  $releases = gh release list --limit 30 --json tagName | ConvertFrom-Json
+  $Tag = ($releases | Where-Object { $_.tagName -like 'windows-*' } | Select-Object -First 1).tagName
   if (-not $Tag) {
     throw 'Could not find any windows-* release on GitHub.'
   }
