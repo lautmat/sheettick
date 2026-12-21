@@ -22,5 +22,6 @@ Read `docs/architecture.md`, `docs/sheet-schema.md` and `docs/sync-protocol.md` 
 - Batch Sheets API calls (one `batchGet`, one `batchUpdate`, one append per tab per sync). Back off exponentially on HTTP 429.
 - Secrets never go in git: OAuth client JSON, `.env`, keystores, `.clasprc.json`. Use `app/secrets/` (git-ignored) and document required files in `app/secrets/README.md`.
 - Google Apps Script in `apps-script/` deploys with clasp (`clasp create-version` then `clasp update-deployment`), never through the browser editor.
+- Whenever releasing an update, after the Windows GitHub release (`windows-*`) finishes, run `powershell -ExecutionPolicy Bypass -File tools/update_windows.ps1` to update and relaunch the local install at `%LOCALAPPDATA%\Programs\SheetTick`.
 - Run `flutter analyze` and `flutter test` before committing. Conventional commit messages (`feat:`, `fix:`, `docs:`, `chore:`).
 - Track work in GitHub issues under the milestone of the current phase (P0–P3).
