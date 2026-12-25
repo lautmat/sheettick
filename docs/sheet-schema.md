@@ -107,7 +107,8 @@ list field; an unknown value reads as the empty one. While a list is grouped its
 their `section_id`). Open tasks always come before done ones. Sorting is stable: tasks the sort cannot tell apart stay
 in manual order. `due` puts the earliest due first and tasks with no due last, `priority` puts high
 first, `created` puts the newest first, `modified` puts the most recently updated first, and `tag` orders A to Z
-ignoring case with untagged tasks last.
+ignoring case with untagged tasks last. Grouped by `due`, the Next 7 Days group spans several days, so its tasks run
+by date first and then by priority (high first), whatever `order_by` says.
 
 ### `folders`
 `id`, `name`, `sort_order`, `collapsed`, + sync columns.

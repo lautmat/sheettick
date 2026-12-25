@@ -148,6 +148,29 @@ void main() {
       expect(grouped([tasks[3]], TaskGroup.due).keys, ['Tomorrow']);
     });
 
+    test('due date: inside Next 7 Days, tasks run by date first and then by priority, whatever the sort given', () async {
+      // Middle of the Next 7 Days window: 15 and 16 November 2026.
+      final t15 = await add('t15 none', {'due_at': '2026-11-15', 'all_day': true});
+      final t16 = await add('t16 low', {'due_at': '2026-11-16', 'all_day': true, 'priority': 1});
+      final t15high = await add('t15 high', {'due_at': '2026-11-15', 'all_day': true, 'priority': 5});
+      final t16high = await add('t16 high', {'due_at': '2026-11-16', 'all_day': true, 'priority': 5});
+      final t15med = await add('t15 medium', {'due_at': '2026-11-15', 'all_day': true, 'priority': 3});
+      final sorted = sortTasks(
+        [t15, t16, t15high, t16high, t15med],
+        TaskOrder.priority,
+        zone: paris,
+      );
+      final groups = grouped(sorted, TaskGroup.due);
+      expect(groups['Next 7 Days'], ['t15 high', 't15 medium', 't15 none', 't16 high', 't16 low']);
+    });
+
+    test('due date: a subtask stays under its parent in the Next 7 Days group', () async {
+      final parent = await add('parent', {'due_at': '2026-11-16', 'all_day': true, 'priority': 5});
+      final child = await add('child', {'parent_id': parent.id, 'due_at': '2026-11-15', 'all_day': true, 'priority': 5});
+      final earlier = await add('earlier', {'due_at': '2026-11-15', 'all_day': true});
+      expect(grouped([earlier, parent, child], TaskGroup.due)['Next 7 Days'], ['earlier', 'parent', 'child']);
+    });
+
     test('priority: High, Medium, Low, None', () async {
       final tasks = [
         await add('n'),

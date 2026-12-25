@@ -106,7 +106,9 @@ typedef TaskGroupRows = ({String label, List<({Task item, int depth})> rows});
 /// Splits [arranged] (top-level tasks each followed by their subtasks, as `arrangeTree` returns them) into the groups
 /// [group] describes. A subtask goes with its top-level task. With [TaskGroup.none] there is one group with no label.
 ///
-/// - Due date: Overdue, Today, Tomorrow, Next 7 Days, Later, No date, in that order; only the ones with tasks.
+/// - Due date: Overdue, Today, Tomorrow, Next 7 Days, Later, No date, in that order; only the ones with tasks. The Next
+///   7 Days group holds several days at once, so its tasks run by due date first, then by priority (high first), whatever
+///   the list's own sort.
 /// - Priority: High, Medium, Low, None.
 /// - Tag: one group per tag, A to Z, then No tag. A task with several tags is in each of them.
 /// - List: one group per list name, A to Z. [listNames] maps a list id to its name.
@@ -160,6 +162,36 @@ List<TaskGroupRows> groupRows(
     for (final rows in targets) {
       rows.add(row);
     }
+  }
+  final week = groups['Next 7 Days'];
+  if (group == TaskGroup.due && week != null) {
+    // Each top-level task carries its subtasks. Sort the blocks by date, then high priority first, keeping the given
+    // order for ties so the sort stays stable.
+    final blocks = <List<({Task item, int depth})>>[];
+    for (final row in week.rows) {
+      if (row.depth == 0 || blocks.isEmpty) {
+        blocks.add([row]);
+      } else {
+        blocks.last.add(row);
+      }
+    }
+    final indexed = [
+      for (var i = 0; i < blocks.length; i++)
+        (
+          i: i,
+          block: blocks[i],
+          date: smartListDate(blocks[i].first.item, zone)!,
+          prio: Priority.of(blocks[i].first.item.priority).value,
+        ),
+    ]..sort((a, b) {
+        final byDate = a.date.compareTo(b.date);
+        if (byDate != 0) return byDate;
+        final byPrio = b.prio.compareTo(a.prio);
+        return byPrio != 0 ? byPrio : a.i.compareTo(b.i);
+      });
+    week.rows
+      ..clear()
+      ..addAll([for (final e in indexed) ...e.block]);
   }
   final labels = groups.keys.toList()
     ..sort((a, b) {
