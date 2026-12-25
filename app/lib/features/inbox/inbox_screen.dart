@@ -1322,8 +1322,24 @@ class _AddBarState extends ConsumerState<_AddBar> {
     // The preview under the field follows what is typed, and the chips come and go with the focus.
     _controller.addListener(() => setState(() {}));
     _focus.addListener(() => setState(() {}));
+    // On a hardware keyboard the Inbox screen's shortcut guard swallows Enter before the text input sees it, so the
+    // field handles it itself, ahead of that guard.
+    _focus.onKeyEvent = _onKeyEvent;
     // A hotkey request that brought this bar on screen is answered once it is there.
     WidgetsBinding.instance.addPostFrameCallback((_) => _answerFocusRequest());
+  }
+
+  KeyEventResult _onKeyEvent(FocusNode node, KeyEvent event) {
+    if (event is! KeyDownEvent) return KeyEventResult.ignored;
+    if (event.logicalKey != LogicalKeyboardKey.enter && event.logicalKey != LogicalKeyboardKey.numpadEnter) {
+      return KeyEventResult.ignored;
+    }
+    final hw = HardwareKeyboard.instance;
+    if (hw.isControlPressed || hw.isAltPressed || hw.isMetaPressed || hw.isShiftPressed) return KeyEventResult.ignored;
+    // An Enter that confirms an IME composition belongs to the IME, not to the task.
+    if (!_controller.value.composing.isCollapsed) return KeyEventResult.ignored;
+    unawaited(_add());
+    return KeyEventResult.handled;
   }
 
   @override
@@ -1409,6 +1425,8 @@ class _AddBarState extends ConsumerState<_AddBar> {
       return;
     }
     ref.read(syncControllerProvider.notifier).requestSoon();
+    // The field keeps the keyboard after a task, so the next one can be typed straight away.
+    if (mounted) _focus.requestFocus();
     if (missingList != null && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('There is no list called "$missingList", so the task was added to this list.')),
@@ -1496,6 +1514,8 @@ class _AddBarState extends ConsumerState<_AddBar> {
                   isDense: true,
                   contentPadding: EdgeInsets.symmetric(vertical: 8),
                 ),
+                // Keeps focus after a submit, as on a hardware keyboard, and lets [onSubmitted] do the adding.
+                onEditingComplete: () {},
                 onSubmitted: (_) => _add(),
               ),
             ),

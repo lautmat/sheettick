@@ -3,6 +3,7 @@ import 'dart:ui' show PointerDeviceKind;
 import 'package:drift/drift.dart' show driftRuntimeOptions;
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sheettick/app.dart';
@@ -118,6 +119,37 @@ void main() {
     expect(t.title, 'Buy milk');
     expect(t.dueAt, day(0));
     expect(t.allDay, isTrue);
+    await unmount(tester);
+  });
+
+  testWidgets('a hardware Enter key adds the task and keeps the field focused for the next one', (tester) async {
+    final inbox = await seedInbox(tester);
+    await tester.pumpWidget(app());
+    await settle(tester);
+    await tester.tap(find.byKey(const Key('addTaskField')));
+    await tester.pump();
+
+    await tester.enterText(find.byKey(const Key('addTaskField')), 'First task tomorrow');
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await settle(tester);
+    // The IME is not asked to submit as well on a real keyboard, but if it is the task must not be added twice.
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await settle(tester);
+
+    final field = tester.widget<TextField>(find.byKey(const Key('addTaskField')));
+    expect(field.focusNode!.hasFocus, isTrue, reason: 'the next task can be typed straight away');
+    expect(field.controller!.text, isEmpty);
+
+    await tester.enterText(find.byKey(const Key('addTaskField')), 'Second task');
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await settle(tester);
+
+    final all = await tasks(tester);
+    expect(all, hasLength(2));
+    expect(all.singleWhere((t) => t.title == 'First task').dueAt, day(1));
+    expect(all.singleWhere((t) => t.title == 'Second task').listId, inbox);
     await unmount(tester);
   });
 
