@@ -32,6 +32,7 @@ class CaptureRow {
     required this.createdAt,
     required this.rawTaken,
     required this.taskId,
+    this.note = '',
   });
 
   final int sheetRow;
@@ -40,6 +41,7 @@ class CaptureRow {
   final String createdAt;
   final Object? rawTaken;
   final String taskId;
+  final String note;
 }
 
 class ParsedCapture {
@@ -66,13 +68,15 @@ ParsedCapture parseCaptureTab(List<List<Object?>> rawRows) {
   final spec = tabSpec('capture');
   if (rawRows.isEmpty) throw SchemaMismatchException('capture', spec.columnNames);
   final header = [for (final c in rawRows.first) '$c'];
-  final lacking = [for (final c in spec.columnNames) if (!header.contains(c)) c];
+  const requiredCols = ['text', 'source', 'created_at', 'taken'];
+  final lacking = [for (final c in requiredCols) if (!header.contains(c)) c];
   if (lacking.isNotEmpty) throw SchemaMismatchException('capture', lacking);
 
   final textIdx = header.indexOf('text');
   final sourceIdx = header.indexOf('source');
   final createdIdx = header.indexOf('created_at');
   final takenIdx = header.indexOf('taken');
+  final noteIdx = header.indexOf('note');
 
   final rows = <CaptureRow>[];
   for (var i = 1; i < rawRows.length; i++) {
@@ -82,6 +86,9 @@ ParsedCapture parseCaptureTab(List<List<Object?>> rawRows) {
     final createdAt =
         createdIdx < cells.length ? (decodeCell(ColumnType.timestamp, cells[createdIdx]) as String?) ?? '' : '';
     final rawTaken = takenIdx < cells.length ? cells[takenIdx] : null;
+    final note = noteIdx >= 0 && noteIdx < cells.length
+        ? (decodeCell(ColumnType.markdown, cells[noteIdx]) as String?) ?? ''
+        : '';
     final rowNum = i + 1;
     rows.add(
       CaptureRow(
@@ -91,6 +98,7 @@ ParsedCapture parseCaptureTab(List<List<Object?>> rawRows) {
         createdAt: createdAt,
         rawTaken: rawTaken,
         taskId: captureTaskId(sheetRow: rowNum, text: text, source: source, createdAt: createdAt),
+        note: note,
       ),
     );
   }
@@ -227,6 +235,7 @@ Future<CapturePlan> claimAndCreateCapturedTasks({
       parsed,
       fallbackListId: inboxId,
       taskId: r.taskId,
+      content: r.note.trim().isNotEmpty ? r.note : null,
     );
     createdTaskIds.add(created.id);
     markTakenRows.add(r.sheetRow);

@@ -1,6 +1,7 @@
 import 'package:drift/drift.dart' show driftRuntimeOptions;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sheettick/core/sheets/sheet_schema.dart';
+import 'package:sheettick/core/sync/capture_processor.dart';
 
 import '../../support/fake_sheets_backend.dart';
 import '../../support/hooked_backend.dart';
@@ -155,6 +156,37 @@ void main() {
     expect(tasks.single['title'], 'Stale claimed task');
     expect(backend.rawRows(a.spreadsheetId, 'capture')[1][3], 'claim:and-0002|2026-10-19T08:59:30Z');
     expect(backend.rawRows(a.spreadsheetId, 'capture')[2][3], isTrue);
-    expect(tabSpec('capture').columnNames, ['text', 'source', 'created_at', 'taken']);
+    expect(tabSpec('capture').columnNames, ['text', 'source', 'created_at', 'taken', 'note']);
+  });
+
+  test('optional column E (note) populates task content when present and stays empty when omitted', () async {
+    await backend.appendRows(a.spreadsheetId, 'capture', [
+      ['Call plumber tomorrow #home', 'whatsapp', '2026-10-19T08:00:00Z', false, 'From **Alice**: leak under sink'],
+      ['Buy milk', 'muse', '2026-10-19T08:05:00Z', false, '   '],
+      ['Take umbrella', 'muse', '2026-10-19T08:10:00Z', false],
+    ]);
+
+    await a.sync();
+    final tasks = (await a.store.rowsById('tasks')).values.map((r) => r.fields).toList();
+    expect(tasks, hasLength(3));
+
+    final plumber = tasks.firstWhere((t) => t['title'] == 'Call plumber');
+    expect(plumber['content'], 'From **Alice**: leak under sink');
+
+    final milk = tasks.firstWhere((t) => t['title'] == 'Buy milk');
+    expect(milk['content'] == null || milk['content'] == '', isTrue);
+
+    final umbrella = tasks.firstWhere((t) => t['title'] == 'Take umbrella');
+    expect(umbrella['content'] == null || umbrella['content'] == '', isTrue);
+  });
+
+  test('parseCaptureTab accepts legacy 4-column capture header without note', () {
+    final parsed = parseCaptureTab([
+      ['text', 'source', 'created_at', 'taken'],
+      ['Legacy row', 'muse', '2026-10-19T08:00:00Z', false],
+    ]);
+    expect(parsed.rows, hasLength(1));
+    expect(parsed.rows.single.text, 'Legacy row');
+    expect(parsed.rows.single.note, '');
   });
 }

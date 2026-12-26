@@ -93,7 +93,7 @@ class SyncEngine {
     final read = await backend.readRanges(spreadsheetId, [
       for (final t in tabs) '$t!A:AZ',
       'meta!A:B',
-      if (processCapture) 'capture!A:D',
+      if (processCapture) 'capture!A:E',
     ]);
     final metaRows = read[tabs.length];
     final epoch = _epochOf(metaRows);

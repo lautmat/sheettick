@@ -4,7 +4,7 @@ The `capture` tab lets external tools create SheetTick tasks by **appending a si
 
 ## Layout
 
-Header row (`capture!A1:D1`, schema version `2`):
+Header row (`capture!A1:E1`, schema version `4`):
 
 | Column | Name | Type | Required | Description |
 | --- | --- | --- | --- | --- |
@@ -12,6 +12,7 @@ Header row (`capture!A1:D1`, schema version `2`):
 | `B` | `source` | text | No | Free-form identifier of the writer (e.g., `gmail`, `homeassistant`, `form`, `claude`). Kept on the `capture` row for auditability. |
 | `C` | `created_at` | timestamp | No | UTC ISO 8601 timestamp (`2026-12-07T08:15:00Z`) when captured. Relative dates like `tomorrow` are evaluated against this moment in the pulling device's timezone (or the sync clock if blank). |
 | `D` | `taken` | boolean | No | Leave blank or `FALSE` when appending. Do not write to it from external tools. |
+| `E` | `note` | markdown | No | Optional Markdown note copied into the created task's `content` field. Four-column writers appending to `capture!A:D` remain compatible. |
 
 ## Rules for writers
 

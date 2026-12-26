@@ -1,6 +1,6 @@
 # Google Sheet schema (canonical)
 
-Schema version: **3**. This file is the single source of truth for the spreadsheet layout.
+Schema version: **4**. This file is the single source of truth for the spreadsheet layout.
 Any change here must be mirrored in the drift schema, the sheet bootstrap code, and `meta.schema_version`.
 
 One spreadsheet, created by the app on first sign-in (so it is reachable with the `drive.file` scope),
@@ -163,6 +163,7 @@ Append-only inbox for external integrations (Apps Script, Home Assistant, Google
 | `source` | text | Optional caller tag (`gmail`, `homeassistant`, `claude`, etc.). |
 | `created_at` | timestamp | Optional UTC ISO 8601 timestamp when captured; anchors relative dates like `tomorrow`. |
 | `taken` | boolean | Set to `TRUE` by the app once turned into a task; rows are never deleted by the app. |
+| `note` | markdown | Optional Markdown description/context copied into the created task's `content` field. |
 
 ### `meta`
 Key/value tab, two columns: `key`, `value`. Keys: `schema_version`, `compaction_epoch`, `created_by_app_version`, `settings_json`.

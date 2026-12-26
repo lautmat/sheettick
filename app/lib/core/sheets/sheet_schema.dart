@@ -1,10 +1,10 @@
-/// The spreadsheet layout of `docs/sheet-schema.md` (schema version 3) as data.
+/// The spreadsheet layout of `docs/sheet-schema.md` (schema version 4) as data.
 ///
 /// The doc is canonical. `test/core/sheets/sheet_schema_test.dart` parses it and fails if this file diverges.
 library;
 
 /// Value of `meta.schema_version` written by this build.
-const kSheetSchemaVersion = 3;
+const kSheetSchemaVersion = 4;
 
 /// Title of the spreadsheet created on first sign-in.
 const kSpreadsheetTitle = 'SheetTick';
@@ -244,6 +244,7 @@ const kTabs = <TabSpec>[
     ColumnSpec('source', ColumnType.text),
     ColumnSpec('created_at', ColumnType.timestamp),
     ColumnSpec('taken', ColumnType.boolean),
+    ColumnSpec('note', ColumnType.markdown),
   ], hasSyncColumns: false),
   TabSpec('meta', [
     ColumnSpec('key', ColumnType.text),

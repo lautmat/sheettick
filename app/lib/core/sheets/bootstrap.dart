@@ -133,7 +133,11 @@ class SheetBootstrap {
         headerWrites['${spec.name}!A1'] = [spec.columnNames];
       } else {
         final lacking = [for (final c in spec.columnNames) if (!header.contains(c)) c];
-        if (lacking.isNotEmpty) throw SchemaMismatchException(spec.name, lacking);
+        if (spec.name == 'capture' && lacking.length == 1 && lacking.first == 'note') {
+          headerWrites['capture!${columnLetter(header.length)}1'] = const [['note']];
+        } else if (lacking.isNotEmpty) {
+          throw SchemaMismatchException(spec.name, lacking);
+        }
       }
     }
     if (headerWrites.isNotEmpty) await backend.writeRanges(id, headerWrites);

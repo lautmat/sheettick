@@ -286,6 +286,41 @@ void main() {
       expect(backend.calls['writeRanges'], writesBefore);
     });
 
+    test('a schema v3 spreadsheet with a 4-column capture tab gains note at E1 and bumps schema_version', () async {
+      final backend = FakeSheetsBackend();
+      final file = await backend.createSpreadsheet('SheetTick');
+      await backend.changeTabs(file.id, add: [...kTabs, kViewTab, kStatsTab], removeSheetIds: [0]);
+      await backend.writeRanges(file.id, {
+        for (final t in kTabs)
+          '${t.name}!A1': [
+            t.name == 'capture' ? const ['text', 'source', 'created_at', 'taken'] : t.columnNames,
+          ],
+      });
+      await backend.writeRanges(file.id, {'$kViewTabName!A1': [[viewFormula()]]}, userEntered: true);
+      await backend.writeRanges(file.id, {'$kStatsTabName!A1': statsRows()}, userEntered: true);
+      await backend.appendRows(file.id, 'meta', [
+        ['schema_version', '3'],
+        ['compaction_epoch', '0'],
+        ['created_by_app_version', '0.1.0'],
+        ['settings_json', '{}'],
+      ]);
+      await backend.appendRows(file.id, 'lists', [
+        [
+          for (final c in tabSpec('lists').columnNames)
+            c == 'id'
+                ? 'inbox-1'
+                : (c == 'name' ? 'Inbox' : (c == 'is_inbox' ? true : (c == 'deleted' ? false : ''))),
+        ],
+      ]);
+
+      final db = newDevice();
+      final res = await bootstrap(backend, db).run();
+      expect(res.inboxListId, 'inbox-1');
+      expect(row(backend, file.id, 'capture', 1), ['text', 'source', 'created_at', 'taken', 'note']);
+      expect(row(backend, file.id, 'meta', 2), ['schema_version', '$kSheetSchemaVersion']);
+      expect(await db.getDeviceState(DeviceStateKeys.lastSheetSchemaVersion), '$kSheetSchemaVersion');
+    });
+
     test('a header row missing a required column is refused, not silently patched', () async {
       final backend = FakeSheetsBackend();
       final first = await bootstrap(backend, newDevice()).run();
