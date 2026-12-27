@@ -1,4 +1,5 @@
 import '../db/database.dart';
+import '../tasks/priority.dart';
 import '../tasks/smart_lists.dart';
 import '../tasks/task_dates.dart';
 import '../tasks/task_status.dart';
@@ -56,14 +57,23 @@ const kDailyAlertNames = 5;
 
 /// The daily alert for one day. It is about no single task, so it has no Done, Tomorrow or snooze buttons.
 class PlannedDailyAlert extends PlannedReminder {
-  PlannedDailyAlert({required this.day, required super.at, required super.title, required super.body})
-    : super(taskId: '', trigger: const ReminderTrigger());
+  PlannedDailyAlert({
+    required this.day,
+    required super.at,
+    required super.title,
+    required super.body,
+    String? slot,
+  }) : slot = slot ?? 'daily-alert',
+       super(taskId: '', trigger: const ReminderTrigger());
 
   /// The calendar day the alert is for, as `YYYY-MM-DD`.
   final String day;
 
+  /// Distinguishes multiple daily alerts on the same calendar day.
+  final String slot;
+
   @override
-  String get key => 'daily-alert|$day';
+  String get key => '$slot|$day';
 
   @override
   bool get hasTaskActions => false;
@@ -120,6 +130,66 @@ List<PlannedDailyAlert> planDailyAlerts(
         ].join('\n'),
       ),
     );
+  }
+  return alerts;
+}
+
+/// The daily priority check-in reminders (always enabled):
+/// - At 14:00 local time: still-pending high-priority tasks for the day (or overdue), with or without a due time.
+/// - At 19:00 local time: still-pending high- and medium-priority tasks for the day (or overdue), with or without a due time.
+List<PlannedDailyAlert> planPriorityCheckInAlerts(
+  Iterable<Task> tasks, {
+  required DateTime now,
+  String? deviceZone,
+  Set<String> hiddenListIds = const {},
+  int days = kDailyAlertDays,
+}) {
+  final zone = locationOf(deviceZone);
+  final dated = <({Task task, DateTime day})>[];
+  for (final task in tasks) {
+    if (task.deleted || task.status != TaskStatus.open.value || hiddenListIds.contains(task.listId)) continue;
+    if (task.priority < Priority.medium.value) continue;
+    final date = smartListDate(task, deviceZone);
+    if (date != null) dated.add((task: task, day: dayOf(date)));
+  }
+  dated.sort((a, b) {
+    final byPriority = b.task.priority.compareTo(a.task.priority);
+    if (byPriority != 0) return byPriority;
+    final byDay = a.day.compareTo(b.day);
+    return byDay != 0 ? byDay : a.task.sortOrder.compareTo(b.task.sortOrder);
+  });
+
+  final today = dayOf(TaskDates(zone: deviceZone).wallOf(now));
+  final alerts = <PlannedDailyAlert>[];
+  final slots = [
+    (hour: 14, minPriority: Priority.high.value, slot: 'priority-checkin-14'),
+    (hour: 19, minPriority: Priority.medium.value, slot: 'priority-checkin-19'),
+  ];
+  for (var i = 0; i < days; i++) {
+    final day = DateTime.utc(today.year, today.month, today.day + i);
+    final dayKey = '${day.year}-${_two(day.month)}-${_two(day.day)}';
+    for (final s in slots) {
+      final matching = [
+        for (final d in dated)
+          if (!d.day.isAfter(day) && d.task.priority >= s.minPriority) d.task,
+      ];
+      if (matching.isEmpty) continue;
+      final more = matching.length - kDailyAlertNames;
+      final label = s.minPriority >= Priority.high.value ? 'high-priority' : 'high/medium-priority';
+      final noun = matching.length == 1 ? 'task' : 'tasks';
+      alerts.add(
+        PlannedDailyAlert(
+          day: dayKey,
+          slot: s.slot,
+          at: wallToInstant(DateTime.utc(day.year, day.month, day.day, s.hour), zone),
+          title: '${matching.length} $label $noun pending',
+          body: [
+            for (final t in matching.take(kDailyAlertNames)) t.title.trim().isEmpty ? 'Untitled task' : t.title.trim(),
+            if (more > 0) 'and $more more',
+          ].join('\n'),
+        ),
+      );
+    }
   }
   return alerts;
 }

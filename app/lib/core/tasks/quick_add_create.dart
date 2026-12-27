@@ -1,4 +1,5 @@
 import '../parse/quick_add.dart';
+import '../reminders/reminder_trigger.dart';
 import '../sync/local_writer.dart';
 import 'tags.dart';
 import 'task_dates.dart';
@@ -65,9 +66,10 @@ Future<CreatedTask> createQuickAddTask(
       'title': parsed.title,
       if (notes.isNotEmpty) 'content': notes,
       'priority': ?priority,
-      if (!parsed.dates.isEmpty)
-        ...parsed.dates.toFields()
-      else if (defaultDay != null)
+      if (!parsed.dates.isEmpty) ...{
+        ...parsed.dates.toFields(),
+        if (!parsed.dates.allDay) 'reminders': encodeReminders([defaultTimedReminder]),
+      } else if (defaultDay != null)
         ...TaskDates(due: DateTime.utc(defaultDay.year, defaultDay.month, defaultDay.day), allDay: true).toFields(),
       if (parsed.rrule != null) 'rrule': parsed.rrule,
       if (tags.isNotEmpty) 'tags': formatTags(tags),

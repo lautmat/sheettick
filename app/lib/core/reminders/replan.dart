@@ -29,6 +29,7 @@ List<PlannedReminder> planNotifications(
       snoozes: snoozes,
     ),
     ...planDailyAlerts(tasks, dailyAlert, now: now, deviceZone: zone, hiddenListIds: hiddenListIds),
+    ...planPriorityCheckInAlerts(tasks, now: now, deviceZone: zone, hiddenListIds: hiddenListIds),
   ];
   return plan..sort((a, b) => a.at.compareTo(b.at));
 }

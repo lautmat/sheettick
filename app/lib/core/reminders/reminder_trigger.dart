@@ -103,6 +103,9 @@ class ReminderPreset {
   final ReminderTrigger trigger;
 }
 
+/// The reminder set by default when a task has a due time (not just a date): at the time itself (`TRIGGER:PT0S`).
+const defaultTimedReminder = ReminderTrigger();
+
 /// For a task with a time: relative to that moment.
 const timedReminderPresets = [
   ReminderPreset('At the time', ReminderTrigger()),

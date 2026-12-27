@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/db/database.dart';
 import '../../core/providers.dart';
+import '../../core/reminders/reminder_trigger.dart';
 import '../../core/tasks/task_dates.dart';
 import '../../core/tasks/task_status.dart';
 import '../common/local_edit.dart';
@@ -66,7 +67,11 @@ class TaskDatesChip extends ConsumerWidget {
     }
     // The page may have gone while the dialog was open; a disposed widget's ref must not be used.
     if (!context.mounted) return;
-    await updateRow(ref, 'tasks', task.id, result.toFields(), undo: 'Dates changed');
+    final fields = result.toFields();
+    if (!result.dates.isEmpty && !result.dates.allDay && parseReminders(task.reminders).isEmpty) {
+      fields['reminders'] = encodeReminders([defaultTimedReminder]);
+    }
+    await updateRow(ref, 'tasks', task.id, fields, undo: 'Dates changed');
   }
 
   @override
