@@ -300,6 +300,24 @@ class TaskNotesFieldState extends ConsumerState<TaskNotesField> {
       }
       items.insert(insertAt, pasteItem);
     }
+    if (_isNotesController()) {
+      final selection = editableTextState.textEditingValue.selection;
+      if (selection.isValid && !selection.isCollapsed) {
+        final controller = widget.controller as TaskNotesController;
+        void apply(NoteFormat format) {
+          controller.toggleFormat(format);
+          editableTextState.hideToolbar(false);
+        }
+
+        items.addAll([
+          ContextMenuButtonItem(label: 'Bold', onPressed: () => apply(NoteFormat.bold)),
+          ContextMenuButtonItem(label: 'Italic', onPressed: () => apply(NoteFormat.italic)),
+          ContextMenuButtonItem(label: 'Underline', onPressed: () => apply(NoteFormat.underline)),
+          ContextMenuButtonItem(label: 'Strikethrough', onPressed: () => apply(NoteFormat.strikethrough)),
+          ContextMenuButtonItem(label: 'Code', onPressed: () => apply(NoteFormat.code)),
+        ]);
+      }
+    }
     return AdaptiveTextSelectionToolbar.buttonItems(
       anchors: editableTextState.contextMenuAnchors,
       buttonItems: items,
