@@ -255,6 +255,10 @@ class _InboxScreenState extends ConsumerState<InboxScreen> {
                           onCreated: () {
                             if (sheetCtx.mounted) Navigator.of(sheetCtx).pop();
                           },
+                          onOpenCreated: (task) {
+                            if (sheetCtx.mounted) Navigator.of(sheetCtx).pop();
+                            if (context.mounted) unawaited(openTask(context, ref, task));
+                          },
                         ),
                       ),
                     ),
@@ -1293,6 +1297,7 @@ class _AddBar extends ConsumerStatefulWidget {
     this.fieldKey = const Key('addTaskField'),
     this.autofocus = false,
     this.onCreated,
+    this.onOpenCreated,
   });
 
   /// The list on screen: where a task goes when its text names no list and no default list is configured.
@@ -1302,6 +1307,7 @@ class _AddBar extends ConsumerStatefulWidget {
   final Key fieldKey;
   final bool autofocus;
   final VoidCallback? onCreated;
+  final ValueChanged<Task>? onOpenCreated;
 
   @override
   ConsumerState<_AddBar> createState() => _AddBarState();
@@ -1392,7 +1398,7 @@ class _AddBarState extends ConsumerState<_AddBar> {
     _focus.requestFocus();
   }
 
-  Future<void> _add() async {
+  Future<void> _add({bool openDetails = false}) async {
     final text = _controller.text.trim();
     if (text.isEmpty) return;
     final notes = _pendingNotes;
@@ -1401,6 +1407,7 @@ class _AddBarState extends ConsumerState<_AddBar> {
     _controller.clear();
     if (notes.isNotEmpty) setState(() => _pendingNotes = '');
     String? missingList;
+    Task? createdTask;
     try {
       final zone = await ref.read(deviceZoneProvider.future);
       final defaults = await ref.read(taskDefaultsProvider.future);
@@ -1417,6 +1424,10 @@ class _AddBarState extends ConsumerState<_AddBar> {
         content: notes,
       );
       missingList = created.missingList;
+      if (openDetails) {
+        final db = ref.read(appDatabaseProvider);
+        createdTask = await (db.select(db.tasks)..where((t) => t.id.equals(created.id))).getSingleOrNull();
+      }
     } catch (e) {
       if (!mounted) return;
       if (_controller.text.isEmpty) _controller.text = text;
@@ -1425,13 +1436,21 @@ class _AddBarState extends ConsumerState<_AddBar> {
       return;
     }
     ref.read(syncControllerProvider.notifier).requestSoon();
-    // The field keeps the keyboard after a task, so the next one can be typed straight away.
-    if (mounted) _focus.requestFocus();
     if (missingList != null && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('There is no list called "$missingList", so the task was added to this list.')),
       );
     }
+    if (openDetails && createdTask != null && mounted) {
+      if (widget.onOpenCreated != null) {
+        widget.onOpenCreated!(createdTask);
+      } else {
+        unawaited(openTask(context, ref, createdTask));
+      }
+      return;
+    }
+    // The field keeps the keyboard after a task, so the next one can be typed straight away.
+    if (mounted) _focus.requestFocus();
     widget.onCreated?.call();
   }
 
@@ -1527,6 +1546,13 @@ class _AddBarState extends ConsumerState<_AddBar> {
                 icon: Icon(_listening ? Icons.mic : Icons.mic_none_outlined),
                 onPressed: _listening ? null : _captureVoice,
               ),
+            IconButton(
+              key: const Key('addTaskDetailsButton'),
+              tooltip: 'Add and edit details',
+              visualDensity: VisualDensity.compact,
+              icon: const Icon(Icons.more_horiz),
+              onPressed: _controller.text.trim().isEmpty ? null : () => _add(openDetails: true),
+            ),
             IconButton(
               key: const Key('addTaskButton'),
               tooltip: 'Add task',
